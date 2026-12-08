@@ -385,7 +385,7 @@ SIG_PATH = os.path.join(BASE_DIR, "signature.png")
 STAMP_PATH = os.path.join(BASE_DIR, "Stamp.jpg") 
 
 STAFF_MASTER_KEY = "MGTRSC2026" 
-SECRET_EXPORT_KEY = "MANGO@048"
+SECRET_EXPORT_KEY = "MANGO@48"
 EXAM_OFFICE_KEY = "EXAM2026"
 CONTENT_EDITOR_KEY = "MEDIA2026"
 
@@ -895,31 +895,6 @@ class ResultPDF(FPDF):
                 fill = not fill
         self.ln(1)
 
-    def draw_transcript_summary(self, summary, term):
-        if "3rd" in str(term).lower():
-            self.set_fill_color(40, 70, 120)
-            self.set_text_color(255, 255, 255)
-            self.set_font('Arial', 'B', 11)
-            self.cell(0, 4.5, 'ANNUAL CUMULATIVE TRANSCRIPT', 1, 1, 'C', 1)
-            
-            self.set_fill_color(230, 235, 245)
-            self.set_text_color(0, 0, 0)
-            t1, t2, t3 = summary.get('t1_avg', 0), summary.get('t2_avg', 0), summary.get('avg', 0)
-            cum = round((t1 + t2 + t3) / 3, 2) if t1 > 0 else t3
-            
-            self.cell(47, 4.5, '1st Term Avg', 1, 0, 'C', 1)
-            self.cell(47, 4.5, '2nd Term Avg', 1, 0, 'C', 1)
-            self.cell(47, 4.5, '3rd Term Avg', 1, 0, 'C', 1)
-            self.cell(49, 4.5, 'CUMULATIVE AVG (%)', 1, 1, 'C', 1)
-            
-            self.set_font('Arial', '', 11)
-            self.cell(47, 4.5, f"{t1}%", 1, 0, 'C')
-            self.cell(47, 4.5, f"{t2}%", 1, 0, 'C')
-            self.cell(47, 4.5, f"{t3}%", 1, 0, 'C')
-            self.set_font('Arial', 'B', 11)
-            self.cell(49, 4.5, f"{cum}%", 1, 1, 'C')
-            self.ln(1)
-
     def draw_footer_sections(self, beh, sk, comm, summary, s_class, term):
         is_ss = "SS" in str(s_class).upper() and "JSS" not in str(s_class).upper()
         curr_y = self.get_y()
@@ -969,12 +944,6 @@ class ResultPDF(FPDF):
         else:
             p_remark = "An Impressive performance!" if avg >= 75 else "A fair performance." if avg >= 50 else "Sit up."
         self.set_font('Arial', 'I', 10.5); self.multi_cell(60, 4.5, f" {p_remark}", 1, 'L')
-        
-        if "3rd" in str(term).lower():
-            self.ln(1); self.set_x(10); self.set_font('Arial', 'B', 11)
-            status = "PROMOTED TO NEXT CLASS" if avg >= 40 else "HELD BACK"
-            self.set_fill_color(230, 245, 230) if avg >= 40 else self.set_fill_color(255, 230, 230)
-            self.cell(115, 4.5, f"PROMOTION STATUS: {status}", 1, 1, 'C', 1)
             
         self.ln(1); sig_y = self.get_y()
         if os.path.exists(STAMP_PATH): self.image(STAMP_PATH, 140, sig_y - 2, 40) 
@@ -985,10 +954,9 @@ class ResultPDF(FPDF):
         next_term_date = str(summary.get('next_term_begins', '7TH SEPTEMBER, 2026')).strip().upper()
         self.ln(2)
         self.set_x(10)
-        self.set_fill_color(240, 242, 248)
         self.set_text_color(40, 70, 120)
         self.set_font('Arial', 'B', 11)
-        self.cell(185, 4.5, f"NEXT TERM BEGINS: {next_term_date}", 1, 1, 'C', 1)
+        self.cell(185, 4.5, f"NEXT TERM BEGINS: {next_term_date}", 1, 1, 'C', 0)
 
     def draw_test_table(self, test_results):
         f_size = 12
@@ -1101,7 +1069,7 @@ if page == "🎓 Result Portal":
                     if not user.empty:
                         student = user.iloc[0]
                         student_name = str(student.get(name_col, 'Student')).upper()
-                        term = student.get('Term', 'N/A')
+                        term = str(student.get('Term', student.get('TERM', 'N/A'))).strip()
                         
                         sheets_to_load = [s for s in xl.sheet_names if any(k in s.lower() for k in ['bsheet', 'scoresheet', 'behaviour', 'skill', 'comment', 'data'])]
                         data_sheets = {s: xl.parse(s, header=None) for s in sheets_to_load}
@@ -1171,8 +1139,6 @@ if page == "🎓 Result Portal":
                                     pos_val = str(match.iloc[0].get('Position', 'N/A')).strip()
 
                             processed_results, total_sum = {}, 0
-                            is_3rd = True
-                            disp_term = "3RD TERM"
                             total_class_subjects = 0
                             
                             if sc_n:
@@ -1232,10 +1198,9 @@ if page == "🎓 Result Portal":
 
                             pdf = ResultPDF()
                             pdf.add_page()
-                            pdf.student_info_box(student_name, adm_clean, selected_class, disp_term, summary)
+                            pdf.student_info_box(student_name, adm_clean, selected_class, term, summary)
                             pdf.draw_scores_table(processed_results, selected_class)
-                            if is_3rd: pdf.draw_transcript_summary(summary, disp_term)
-                            pdf.draw_footer_sections(beh, sk, comm, summary, selected_class, disp_term)
+                            pdf.draw_footer_sections(beh, sk, comm, summary, selected_class, term)
                             
                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
                             show_download_popup(pdf_bytes, f"{student_name}_Result.pdf")
@@ -1266,7 +1231,7 @@ elif page == "🛠️ Staff Management":
 
     if master_auth == SECRET_EXPORT_KEY:
         log_activity("Admin", "Secret Export Access", "MANGO@48 unlocked live database download panel")
-        st.success("🔓 Secret Database Export Key Authenticated (MANGO@048).")
+        st.success("🔓 Secret Database Export Key Authenticated (MANGO@48).")
         st.markdown("### 🗄️ Secret Live Databases Export Panel")
         st.info("Download all live class report databases (`Report *.xlsx`) currently in the system.")
 
@@ -1496,9 +1461,6 @@ elif page == "🛠️ Staff Management":
                         if not sc_n:
                             st.error("❌ 'Scoresheet' not found.")
                         else:
-                            is_third_term = True
-                            current_term = "3RD TERM"
-
                             df_sc_raw = data_sheets[sc_n]
                             adm_list = df_sc_raw.iloc[2:, 0].dropna().unique()
 
@@ -1572,6 +1534,7 @@ elif page == "🛠️ Staff Management":
                                         pos_val = str(bsheet_data.get('Position', 'N/A')).strip()
                                         
                                         student_class = bsheet_data.get('Class', bulk_class)
+                                        current_term = str(data_tab_info.get('Term', data_tab_info.get('TERM', 'N/A'))).strip()
                                         raw_avg = bsheet_data.get('Average', (total_marks/max(1, active_subs_count)))
                                         avg_val = round(float(raw_avg), 2)
 
@@ -1595,10 +1558,6 @@ elif page == "🛠️ Staff Management":
                                         
                                         pdf.student_info_box(student_name, adm_clean, student_class, current_term, summary)
                                         pdf.draw_scores_table(processed_results, student_class)
-                                        
-                                        if is_third_term:
-                                            pdf.draw_transcript_summary(summary, current_term)
-                                        
                                         pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, current_term)
                                         
                                         pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
@@ -1711,6 +1670,7 @@ elif page == "🛠️ Staff Management":
                                             data_tab_info = get_meta('Data')
                                             pos_val = str(bsheet_data.get('Position', '1st')).strip()
                                             student_class = bsheet_data.get('Class', bulk_class)
+                                            sample_term = str(data_tab_info.get('Term', data_tab_info.get('TERM', 'N/A'))).strip()
                                             raw_avg = bsheet_data.get('Average', (total_marks/max(1, active_subs_count)))
                                             avg_val = round(float(raw_avg), 2)
 
@@ -1732,10 +1692,9 @@ elif page == "🛠️ Staff Management":
                                                 'next_term_begins': next_term_date
                                             }
                                             
-                                            pdf.student_info_box(student_name, adm_clean, student_class, "3RD TERM", summary)
+                                            pdf.student_info_box(student_name, adm_clean, student_class, sample_term, summary)
                                             pdf.draw_scores_table(processed_results, student_class)
-                                            pdf.draw_transcript_summary(summary, "3RD TERM")
-                                            pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, "3RD TERM")
+                                            pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, sample_term)
                                             
                                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
                                             pdf_filename = f"{student_name.replace(' ', '_')}_Result.pdf"
@@ -1833,6 +1792,7 @@ elif page == "🛠️ Staff Management":
                                             student_name = str(student_row.get(name_col, 'Student')).upper()
                                             p_email = str(student_row.get(email_col, '')).strip()
                                             p_pass = str(student_row.get(pwd_col, '')).split('.')[0].strip()
+                                            student_term = str(student_row.get('Term', student_row.get('TERM', 'N/A'))).strip()
 
                                             if not adm_clean or "@" not in p_email:
                                                 continue
@@ -1913,10 +1873,9 @@ elif page == "🛠️ Staff Management":
                                                 'next_term_begins': next_term_date
                                             }
                                             
-                                            pdf.student_info_box(student_name, adm_clean, student_class, "3RD TERM", summary)
+                                            pdf.student_info_box(student_name, adm_clean, student_class, student_term, summary)
                                             pdf.draw_scores_table(processed_results, student_class)
-                                            pdf.draw_transcript_summary(summary, "3RD TERM")
-                                            pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, "3RD TERM")
+                                            pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, student_term)
                                             
                                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
                                             pdf_filename = f"{student_name.replace(' ', '_')}_Result.pdf"
