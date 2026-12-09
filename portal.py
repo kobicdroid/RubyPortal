@@ -387,7 +387,7 @@ STAMP_PATH = os.path.join(BASE_DIR, "Stamp.jpg")
 STAFF_MASTER_KEY = "MGTRSC2026" 
 SECRET_EXPORT_KEY = "MANGO@48"
 EXAM_OFFICE_KEY = "EXAM2026"
-CONTENT_EDITOR_KEY = "OGIDA2024"
+CONTENT_EDITOR_KEY = "OGIDA2424"
 
 def log_activity(user_type, action, details):
     try:
