@@ -230,6 +230,132 @@ def calculate_max_possible_score(s_class, active_subs_count):
         return 1000
     else:
         return 1700
+
+def ordinal_suffix(n):
+    try:
+        num = int(float(n))
+        if num <= 0:
+            return ""
+        if 11 <= (num % 100) <= 13:
+            suf = "th"
+        else:
+            suf = {1: "st", 2: "nd", 3: "rd"}.get(num % 10, "th")
+        return f"{num}{suf}"
+    except Exception:
+        s = str(n).strip()
+        return "" if s.lower() in ["", "nan", "none", "n/a", "-"] else s
+
+def extract_subject_positions_from_bsheet(bsheet_df, adm_clean, scoresheet_df=None, header_idx=1):
+    """
+    Retrieves subject positions from Bsheet for a student admission number:
+      1. Explicit subject position columns in Bsheet (e.g., '<Subject> Pos' or '<Subject> Position')
+      2. Ranking subject score columns in Bsheet when present
+      3. Fallback ranking of subject totals in Scoresheet across the class
+    """
+    pos_map = {}
+    adm_target = str(adm_clean).strip()
+
+    if bsheet_df is not None and not bsheet_df.empty:
+        df_b = bsheet_df.copy()
+        df_b.columns = [str(c).strip() for c in df_b.iloc[0]]
+        df_b = df_b[1:].copy()
+
+        adm_col = df_b.columns[0]
+        match = df_b[df_b[adm_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True) == adm_target]
+
+        if not match.empty:
+            row_b = match.iloc[0]
+            for col_name in df_b.columns:
+                c_low = col_name.lower().strip()
+                if any(k in c_low for k in ["pos", "position", "rank"]) and c_low not in ["position", "overall position", "class position", "pos"]:
+                    fmt_val = ordinal_suffix(row_b.get(col_name, ""))
+                    if fmt_val:
+                        sub_guess = col_name
+                        for token in ["position", "pos", "rank", "_", "-"]:
+                            sub_guess = sub_guess.replace(token, " ").replace(token.upper(), " ")
+                        sub_clean = " ".join(sub_guess.split()).strip().lower()
+                        pos_map[sub_clean] = fmt_val
+
+            for col_name in df_b.columns[1:]:
+                c_low = col_name.lower().strip()
+                if c_low in ["names", "name", "student", "admission_no", "admission no", "total", "average", "avg", "position", "pos", "grade", "remark", "remarks", "class"]:
+                    continue
+                vals = pd.to_numeric(df_b[col_name], errors='coerce')
+                s_val = pd.to_numeric(pd.Series([row_b.get(col_name)]), errors='coerce').iloc[0]
+                if pd.notna(s_val) and not vals.dropna().empty:
+                    rank_num = int((vals > s_val).sum()) + 1
+                    sub_clean = " ".join(col_name.split()).strip().lower()
+                    if sub_clean not in pos_map:
+                        pos_map[sub_clean] = ordinal_suffix(rank_num)
+
+    if scoresheet_df is not None and not scoresheet_df.empty:
+        r1 = scoresheet_df.iloc[header_idx - 1]
+        r2 = scoresheet_df.iloc[header_idx]
+        s_rows = scoresheet_df[scoresheet_df.iloc[:, 0].astype(str).str.strip().str.replace(r'\.0$', '', regex=True) == adm_target]
+        if not s_rows.empty:
+            for i, col_val in enumerate(r2):
+                if str(col_val).strip().lower() == "total":
+                    sub_name = "Unknown"
+                    for j in range(i, -1, -1):
+                        val = str(r1.iloc[j]).strip()
+                        if val.lower() != "nan" and val != "":
+                            sub_name = val
+                            break
+                    sub_clean = " ".join(sub_name.split()).strip().lower()
+                    if sub_clean not in pos_map and sub_clean != "unknown":
+                        all_sub_scores = pd.to_numeric(scoresheet_df.iloc[header_idx + 1:, i], errors='coerce').dropna()
+                        my_sc = pd.to_numeric(pd.Series([s_rows.iloc[0, i]]), errors='coerce').iloc[0]
+                        if pd.notna(my_sc) and not all_sub_scores.empty:
+                            rank_num = int((all_sub_scores > my_sc).sum()) + 1
+                            pos_map[sub_clean] = ordinal_suffix(rank_num)
+
+    return pos_map
+
+def get_top_pass_fail_remark(avg_score, subs_passed=0, subs_offered=0):
+    try:
+        avg_val = float(avg_score)
+    except Exception:
+        return "Failed"
+    if avg_val >= 40.0 and (subs_offered == 0 or subs_passed >= max(1, subs_offered // 2)):
+        return "Passed"
+    return "Failed"
+
+def get_auto_house_and_form_comments(avg_score, beh_dict=None, sk_dict=None):
+    try:
+        avg_val = float(avg_score)
+    except Exception:
+        avg_val = 0.0
+
+    ratings = []
+    for d in [beh_dict or {}, sk_dict or {}]:
+        for k, v in d.items():
+            if str(k).strip().lower() in ["admission_no", "admission no", "names", "name", "class", "id", "sn", "s/n"]:
+                continue
+            try:
+                num = float(v)
+                if 1.0 <= num <= 5.0:
+                    ratings.append(num)
+            except Exception:
+                pass
+    avg_rating = sum(ratings) / len(ratings) if ratings else 3.5
+
+    if avg_val >= 75:
+        form_comm = "Commendable academic performance and strong focus; keep up the high standard."
+    elif avg_val >= 60:
+        form_comm = "Good effort across subjects; steady improvement will yield even higher grades."
+    elif avg_val >= 40:
+        form_comm = "Fair performance; needs greater consistency and extra study in weaker subjects."
+    else:
+        form_comm = "Below expected standard; requires close monitoring, remedial work, and stronger commitment."
+
+    if avg_rating >= 4.0:
+        house_comm = "Well-behaved, neat, and punctual in house duties; a positive role model."
+    elif avg_rating >= 3.0:
+        house_comm = "Satisfactory conduct and house participation; encouraged to maintain discipline and neatness."
+    else:
+        house_comm = "Needs closer guidance on punctuality, neatness, and adherence to house rules."
+
+    return house_comm, form_comm
     
 # --- STEP 5: EMAIL FUNCTIONS ---
 def send_email_notification(receiver_email, student_name, class_name, reg_number, access_key):
@@ -803,8 +929,11 @@ class ResultPDF(FPDF):
 
         remarks_val = ""
         if not self.is_test and self._curr_summary.get('avg') not in ["N/A", 0, "0", None]:
-            grade_code, remark_label, _ = get_master_remarks(float(self._curr_summary.get('avg', 0) or 0))
-            remarks_val = f"{grade_code} ({remark_label})"
+            remarks_val = get_top_pass_fail_remark(
+                self._curr_summary.get('avg', 0),
+                self._curr_summary.get('subs_passed', 0),
+                self._curr_summary.get('subs_offered', 0)
+            )
 
         # 2. STUDENT BIODATA SECTION (Two-column layout)
         left_items = [
@@ -844,7 +973,7 @@ class ResultPDF(FPDF):
             self.set_text_color(0, 0, 0)
             self.cell(34, row_step, lbl, 0, 0, 'L')
 
-            self.set_font('Arial', 'B' if idx in [0, 1] else '', 8.8)
+            self.set_font('Arial', 'B' if idx in [0, 1, 3] else '', 8.8)
             self.cell(40, row_step, f" {val}", 0, 0, 'L')
             self._set_thin()
             self.line(160, ry + row_step - 0.6, 200, ry + row_step - 0.6)
@@ -870,6 +999,7 @@ class ResultPDF(FPDF):
     def draw_scores_table(self, subject_data, s_class, summary=None):
         self._set_thin()
         summary = summary or self._curr_summary or {}
+        subject_pos_map = summary.get('subject_positions', {}) or {}
         top_y = self.get_y()
 
         # 3. ACADEMIC SCORES TABLE & SUMMARY SIDEBAR
@@ -890,32 +1020,37 @@ class ResultPDF(FPDF):
         self.cell(col_w[0], 4.4, "SUBJECT", 0, 0, 'C')
 
         cols_meta = [
-            ("1st Test", "10%", 7.2, 6.2),
-            ("2nd Test", "10%", 7.2, 6.2),
-            ("3rd Test", "10%", 7.2, 6.2),
-            ("Other Test", "10%", 7.2, 6.2),
-            ("Total Test Summary", "40%", 6.5, 6.2),
-            ("Exam", "60%", 7.2, 6.2),
-            ("Total", "100%", 7.2, 6.0),
+            ("1st Test", "10%", 7.0, 6.2),
+            ("2nd Test", "10%", 7.0, 6.2),
+            ("3rd Test", "10%", 7.0, 6.2),
+            ("Other Test", "10%", 7.0, 6.2),
+            ("Total Test Summary", "40%", 6.4, 6.2),
+            ("Exam", "60%", 7.0, 6.2),
+            ("Total", "100%", 7.0, 6.0),
             ("Position", "", 6.8, 6.0),
-            ("Grade", "", 7.2, 6.0),
+            ("Grade", "", 7.0, 6.0),
         ]
 
         curr_x = 10 + col_w[0]
         for idx, (h_lbl, pct_lbl, f_sz, pct_sz) in enumerate(cols_meta):
             cw = col_w[idx + 1]
             self.rect(curr_x, top_y, cw, top8_h)
-            self.set_font('Helvetica', 'B', f_sz)
-            self.set_text_color(0, 0, 0)
-            px_pt = (curr_x + cw * 0.5 + 1.0) * self.k
-            py_pt = (self.h - (top_y + top8_h - 1.5)) * self.k
+
+            # Bottom-to-top (90 deg CCW) centered inside [curr_x, curr_x + cw] and above percentage row
+            ax_mm = curr_x + cw * 0.52
+            ay_mm = top_y + top8_h - 1.5
+            ax_pt = ax_mm * self.k
+            ay_pt = (self.h - ay_mm) * self.k
+            y_off_pt = -(f_sz * 0.35)
             safe_lbl = h_lbl.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-            self._out(f"q 0 1 -1 0 {px_pt:.2f} {py_pt:.2f} cm BT /F1 {f_sz:.2f} Tf 0 0 Td ({safe_lbl}) Tj ET Q")
+            self.set_text_color(0, 0, 0)
+            self._out(f"q 0 1 -1 0 {ax_pt:.3f} {ay_pt:.3f} cm BT /F1 {f_sz:.2f} Tf 0 {y_off_pt:.2f} Td ({safe_lbl}) Tj ET Q")
 
             self.rect(curr_x, top_y + top8_h, cw, pct_h)
             if pct_lbl:
                 self.set_xy(curr_x - 0.3, top_y + top8_h + 0.1)
                 self.set_font('Arial', 'B', pct_sz)
+                self.set_text_color(0, 0, 0)
                 self.cell(cw + 0.6, pct_h - 0.2, pct_lbl, 0, 0, 'C')
 
             curr_x += cw
@@ -931,6 +1066,7 @@ class ResultPDF(FPDF):
             cx = 10
             has_data = r_idx < len(active_entries)
             sub_name, sc_dict = active_entries[r_idx] if has_data else ("", {})
+            sub_key = " ".join(str(sub_name).split()).strip().lower()
 
             for c_idx, cw in enumerate(col_w):
                 self.rect(cx, ry, cw, row_h)
@@ -959,8 +1095,9 @@ class ResultPDF(FPDF):
                         self.set_font('Arial', 'B', 7.5)
                         self.cell(cw, row_h - 0.6, v_s, 0, 0, 'C')
                     elif c_idx == 8:
-                        p_s = str(sc_dict.get('Pos', '')).split('.')[0] if sc_dict.get('Pos', '') not in [None, '', 'nan', '-', 'N/A'] else ''
-                        self.set_font('Arial', '', 7.2)
+                        raw_pos = sc_dict.get('Pos', '') or subject_pos_map.get(sub_key, '')
+                        p_s = ordinal_suffix(raw_pos)
+                        self.set_font('Arial', 'B', 7.0)
                         self.cell(cw, row_h - 0.6, p_s, 0, 0, 'C')
                     elif c_idx == 9:
                         t_num = float(sc_dict.get('Total', 0) or 0)
@@ -986,7 +1123,7 @@ class ResultPDF(FPDF):
         max_sc_txt = str(summary.get('max_possible', '')) if has_summary else ""
         obt_sc_txt = str(summary.get('obtained', '')).split('.')[0] if has_summary else ""
         avg_sc_txt = f"{summary.get('avg', '')}%" if has_summary else ""
-        pos_sc_txt = str(summary.get('pos', '')).split('.')[0] if (has_summary and summary.get('pos') not in [None, '', 'N/A', 'nan']) else ""
+        pos_sc_txt = ordinal_suffix(summary.get('pos', '')) if has_summary else ""
         _, _, t_comment_txt = get_master_remarks(float(summary.get('avg', 0) or 0)) if has_summary else ("", "", "")
 
         top3_lbls = [("Max Score:", max_sc_txt), ("Obtained Score:", obt_sc_txt), ("Grand Average:", avg_sc_txt)]
@@ -1182,9 +1319,12 @@ class ResultPDF(FPDF):
         f_row_h = 6.2
         comm = comm or {}
 
-        avg = float(summary.get('avg', 0) or 0) if summary.get('avg') not in ["N/A", 0, "0", None] else 0.0
+        has_avg = summary.get('avg') not in ["N/A", 0, "0", None]
+        avg = float(summary.get('avg', 0) or 0) if has_avg else 0.0
+        auto_house_comm, auto_form_comm = get_auto_house_and_form_comments(avg, beh, sk) if has_avg else ("", "")
+
         is_ss = "SS" in str(s_class).upper() and "JSS" not in str(s_class).upper()
-        if summary.get('avg') in ["N/A", 0, "0", None]:
+        if not has_avg:
             p_remark = ""
         elif is_ss:
             p_remark = "Outstanding performance." if avg >= 75 else "Average performance." if avg >= 50 else "Poor result."
@@ -1193,8 +1333,8 @@ class ResultPDF(FPDF):
 
         f_rows_spec = [
             ("Position of Responsibility", str(comm.get('Position', '') if comm.get('Position') not in [None, 'nan'] else ''), None, False),
-            ("House Master/Mistress' Report", str(comm.get('House_Master_Report', '') if comm.get('House_Master_Report') not in [None, 'nan'] else ''), None, True),
-            ("Form Master's Comment", str(comm.get('Form_Master_Comment', '') if comm.get('Form_Master_Comment') not in [None, 'nan'] else ''), (216, 216, 216), True),
+            ("House Master/Mistress' Report", auto_house_comm, None, False),
+            ("Form Master's Comment", auto_form_comm, (216, 216, 216), False),
             ("Principa's Comment", p_remark, (191, 191, 191), False),
         ]
 
@@ -1216,17 +1356,10 @@ class ResultPDF(FPDF):
             self.set_font('Arial', 'B', 8.2)
             self.cell(4.0, f_row_h - 2.0, ":", 0, 0, 'C')
 
-            val_end_x = 152.0 if has_box else 164.0 if idx == 3 else 200.0
+            val_end_x = 164.0 if idx == 3 else 200.0
             self.set_xy(66.5, ry + 1.0)
-            self.set_font('Arial', 'I' if idx == 3 else '', 8.0)
+            self.set_font('Arial', 'I' if idx in [1, 2, 3] else '', 7.6)
             self.cell(val_end_x - 67.0, f_row_h - 2.0, fval, 0, 0, 'L')
-
-            if has_box:
-                self._set_thin()
-                self.rect(154.0, ry + 0.8, 46.0, f_row_h - 1.6)
-                self.set_xy(155.0, ry + 1.2)
-                self.set_font('Arial', '', 6.5)
-                self.cell(44.0, f_row_h - 2.4, "Sign / Date:", 0, 0, 'L')
 
             if idx < len(f_rows_spec) - 1:
                 self._set_thin()
@@ -1440,12 +1573,22 @@ if page == "🎓 Result Portal":
                         else:
                             bs_n, beh_n, sk_n, com_n = find_s('Bsheet'), find_s('Behaviour'), find_s('Skill'), find_s('Comment')
                             pos_val = "N/A"
+                            subject_pos_map = {}
+                            df_sc_ref = data_sheets[sc_n] if sc_n else None
+                            header_idx_ref = 1
+                            if df_sc_ref is not None and not df_sc_ref.empty:
+                                h_mask = df_sc_ref.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
+                                header_idx_ref = df_sc_ref[h_mask].index[0] if any(h_mask) else 1
+
                             if bs_n:
-                                df_bs = data_sheets[bs_n]
+                                df_bs = data_sheets[bs_n].copy()
+                                subject_pos_map = extract_subject_positions_from_bsheet(df_bs, adm_clean, df_sc_ref, header_idx_ref)
                                 df_bs.columns = [str(c).strip() for c in df_bs.iloc[0]]
-                                match = df_bs[df_bs.iloc[:, 0].astype(str).str.strip() == adm_clean]
+                                match = df_bs[df_bs.iloc[:, 0].astype(str).str.strip().str.replace(r'\.0$', '', regex=True) == adm_clean]
                                 if not match.empty: 
                                     pos_val = str(match.iloc[0].get('Position', 'N/A')).strip()
+                            elif df_sc_ref is not None and not df_sc_ref.empty:
+                                subject_pos_map = extract_subject_positions_from_bsheet(None, adm_clean, df_sc_ref, header_idx_ref)
 
                             processed_results, total_sum = {}, 0
                             total_class_subjects = 0
@@ -1471,9 +1614,10 @@ if page == "🎓 Result Portal":
                                             t3_v = clean_score(s_vals.iloc[i-4]) if i >= 4 else 0.0
                                             t4_v = clean_score(s_vals.iloc[i-3]) if i >= 3 else 0.0
                                             ca, ex, tot = clean_score(s_vals.iloc[i-2]), clean_score(s_vals.iloc[i-1]), clean_score(s_vals.iloc[i])
+                                            sub_pos = subject_pos_map.get(" ".join(str(sub).split()).strip().lower(), "")
                                             processed_results[sub] = {
                                                 "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
-                                                "CA": ca, "Exam": ex, "Total": tot
+                                                "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
                                             }
                                             total_sum += tot
 
@@ -1510,7 +1654,8 @@ if page == "🎓 Result Portal":
                                 'subs_reg': active_subs_count,
                                 'subs_passed': subs_passed_count,
                                 'extra_tutoring': extra_tutoring_subs,
-                                'next_term_begins': next_term_date
+                                'next_term_begins': next_term_date,
+                                'subject_positions': subject_pos_map
                             }
                             
                             st.title(f"👋 Welcome, {student_name}")
@@ -1778,10 +1923,12 @@ elif page == "🛠️ Staff Management":
                             return next((s for s in data_sheets.keys() if key.lower() in s.lower()), None)
 
                         sc_n = find_s('Scoresheet')
+                        bs_n = find_s('Bsheet')
                         if not sc_n:
                             st.error("❌ 'Scoresheet' not found.")
                         else:
                             df_sc_raw = data_sheets[sc_n]
+                            df_bs_raw = data_sheets[bs_n] if bs_n else None
                             adm_list = df_sc_raw.iloc[2:, 0].dropna().unique()
 
                             status_window = st.empty() 
@@ -1817,6 +1964,8 @@ elif page == "🛠️ Staff Management":
                                         pdf.set_auto_page_break(auto=False, margin=6)
                                         pdf.add_page()
 
+                                        subject_pos_map = extract_subject_positions_from_bsheet(df_bs_raw, adm_clean, df_sc_raw, header_idx)
+
                                         processed_results = {}
                                         total_marks = 0
                                         for i, label in enumerate(label_row):
@@ -1836,9 +1985,10 @@ elif page == "🛠️ Staff Management":
                                                     ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
                                                     tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
                                                     if subject_name != "Unknown":
+                                                        sub_pos = subject_pos_map.get(" ".join(str(subject_name).split()).strip().lower(), "")
                                                         processed_results[subject_name] = {
                                                             "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
-                                                            "CA": ca, "Exam": ex, "Total": tot
+                                                            "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
                                                         }
                                                         total_marks += tot
                                                 except: continue
@@ -1884,7 +2034,8 @@ elif page == "🛠️ Staff Management":
                                             'subs_reg': active_subs_count,
                                             'subs_passed': subs_passed_count,
                                             'extra_tutoring': extra_tutoring_subs,
-                                            'next_term_begins': next_term_date
+                                            'next_term_begins': next_term_date,
+                                            'subject_positions': subject_pos_map
                                         }
                                         
                                         pdf.student_info_box(student_name, adm_clean, student_class, current_term, summary)
@@ -1945,10 +2096,12 @@ elif page == "🛠️ Staff Management":
                                             return next((s for s in data_sheets.keys() if key.lower() in s.lower()), None)
 
                                         sc_n = find_s('Scoresheet')
+                                        bs_n = find_s('Bsheet')
                                         data_sheet_name = find_s('Data')
 
                                         if sc_n and data_sheet_name:
                                             df_sc_raw = data_sheets[sc_n]
+                                            df_bs_raw = data_sheets[bs_n] if bs_n else None
                                             header_mask = df_sc_raw.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
                                             header_idx = df_sc_raw[header_mask].index[0] if any(header_mask) else 1
                                             
@@ -1963,6 +2116,8 @@ elif page == "🛠️ Staff Management":
                                             pdf.set_margins(left=8, top=6, right=8)
                                             pdf.set_auto_page_break(auto=False, margin=6)
                                             pdf.add_page()
+
+                                            subject_pos_map = extract_subject_positions_from_bsheet(df_bs_raw, adm_clean, df_sc_raw, header_idx)
 
                                             processed_results = {}
                                             total_marks = 0
@@ -1983,9 +2138,10 @@ elif page == "🛠️ Staff Management":
                                                         ex = float(sample_row_data.iloc[i-1]) if pd.notna(sample_row_data.iloc[i-1]) else 0
                                                         tot = float(sample_row_data.iloc[i]) if pd.notna(sample_row_data.iloc[i]) else 0
                                                         if subject_name != "Unknown":
+                                                            sub_pos = subject_pos_map.get(" ".join(str(subject_name).split()).strip().lower(), "")
                                                             processed_results[subject_name] = {
                                                                 "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
-                                                                "CA": ca, "Exam": ex, "Total": tot
+                                                                "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
                                                             }
                                                             total_marks += tot
                                                     except: continue
@@ -2030,7 +2186,8 @@ elif page == "🛠️ Staff Management":
                                                 'subs_reg': active_subs_count,
                                                 'subs_passed': subs_passed_count,
                                                 'extra_tutoring': extra_tutoring_subs,
-                                                'next_term_begins': next_term_date
+                                                'next_term_begins': next_term_date,
+                                                'subject_positions': subject_pos_map
                                             }
                                             
                                             pdf.student_info_box(student_name, adm_clean, student_class, sample_term, summary)
@@ -2100,6 +2257,7 @@ elif page == "🛠️ Staff Management":
                                     return next((s for s in data_sheets.keys() if key.lower() in s.lower()), None)
 
                                 sc_n = find_s('Scoresheet')
+                                bs_n = find_s('Bsheet')
                                 data_sheet_name = find_s('Data')
 
                                 if not sc_n or not data_sheet_name:
@@ -2110,6 +2268,7 @@ elif page == "🛠️ Staff Management":
                                     df_data_students = df_data_raw[1:]
 
                                     df_sc_raw = data_sheets[sc_n]
+                                    df_bs_raw = data_sheets[bs_n] if bs_n else None
                                     header_mask = df_sc_raw.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
                                     header_idx = df_sc_raw[header_mask].index[0] if any(header_mask) else 1
                                     
@@ -2156,6 +2315,8 @@ elif page == "🛠️ Staff Management":
                                             pdf.set_auto_page_break(auto=False, margin=6)
                                             pdf.add_page()
 
+                                            subject_pos_map = extract_subject_positions_from_bsheet(df_bs_raw, adm_clean, df_sc_raw, header_idx)
+
                                             processed_results = {}
                                             total_marks = 0
                                             for i, label in enumerate(label_row):
@@ -2175,9 +2336,10 @@ elif page == "🛠️ Staff Management":
                                                         ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
                                                         tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
                                                         if subject_name != "Unknown":
+                                                            sub_pos = subject_pos_map.get(" ".join(str(subject_name).split()).strip().lower(), "")
                                                             processed_results[subject_name] = {
                                                                 "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
-                                                                "CA": ca, "Exam": ex, "Total": tot
+                                                                "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
                                                             }
                                                             total_marks += tot
                                                     except: continue
@@ -2222,7 +2384,8 @@ elif page == "🛠️ Staff Management":
                                                 'subs_reg': active_subs_count,
                                                 'subs_passed': subs_passed_count,
                                                 'extra_tutoring': extra_tutoring_subs,
-                                                'next_term_begins': next_term_date
+                                                'next_term_begins': next_term_date,
+                                                'subject_positions': subject_pos_map
                                             }
                                             
                                             pdf.student_info_box(student_name, adm_clean, student_class, student_term, summary)
