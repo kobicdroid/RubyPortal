@@ -823,7 +823,7 @@ st.markdown("""
 
 
 # ==============================================================================
-# UPDATED ResultPDF: WIDER CELLS + ABBREVIATIONS + TOP REMARKS + AUTO COMMENTS
+# UPDATED ResultPDF: WIDER CELLS + SUB-HEADER LABELS + TOP REMARKS + AUTO COMMENTS
 # ==============================================================================
 class ResultPDF(FPDF):
     def __init__(self, orientation='P', unit='mm', format='A4'):
@@ -1002,7 +1002,7 @@ class ResultPDF(FPDF):
         subject_pos_map = summary.get('subject_positions', {}) or {}
         top_y = self.get_y()
 
-        # 3. ACADEMIC SCORES TABLE (Wider cells + concise abbreviations) & SUMMARY SIDEBAR
+        # 3. ACADEMIC SCORES TABLE & SUMMARY SIDEBAR
         col_w = [38.0, 9.0, 9.0, 9.0, 9.0, 11.0, 9.0, 10.0, 10.0, 10.0]  # 124.0 mm (10 to 134)
         hdr_rows = 8
         unit_h = 3.5
@@ -1020,23 +1020,23 @@ class ResultPDF(FPDF):
         self.cell(col_w[0], 4.8, "SUBJECT", 0, 0, 'C')
 
         cols_meta = [
-            ("1st CA", "10%", 7.2, 6.4),
-            ("2nd CA", "10%", 7.2, 6.4),
-            ("3rd CA", "10%", 7.2, 6.4),
-            ("4th CA", "10%", 7.2, 6.4),
-            ("CA Tot", "40%", 7.2, 6.4),
-            ("Exam", "60%", 7.2, 6.4),
-            ("Total", "100%", 7.2, 6.2),
-            ("Pos", "", 7.2, 6.2),
-            ("Grade", "", 7.0, 6.2),
+            ("1st CA", "1st CA", 7.2, 5.8),
+            ("2nd CA", "2nd CA", 7.2, 5.8),
+            ("3rd CA", "3rd CA", 7.2, 5.8),
+            ("4th CA", "4th CA", 7.2, 5.8),
+            ("CA Tot", "CA Tot", 7.2, 5.8),
+            ("Exam", "Exam", 7.2, 5.8),
+            ("Total", "Total", 7.2, 5.8),
+            ("Pos", "Pos", 7.2, 5.8),
+            ("Grade", "Grade", 7.0, 5.6),
         ]
 
         curr_x = 10 + col_w[0]
-        for idx, (h_lbl, pct_lbl, f_sz, pct_sz) in enumerate(cols_meta):
+        for idx, (h_lbl, sub_lbl, f_sz, sub_sz) in enumerate(cols_meta):
             cw = col_w[idx + 1]
             self.rect(curr_x, top_y, cw, top8_h)
 
-            # Bottom-to-top (90 deg CCW) centered inside wider column box above percentage row
+            # Bottom-to-top (90 deg CCW) centered inside wider column box above sub-header row
             ax_mm = curr_x + cw * 0.52
             ay_mm = top_y + top8_h - 1.5
             ax_pt = ax_mm * self.k
@@ -1047,11 +1047,11 @@ class ResultPDF(FPDF):
             self._out(f"q 0 1 -1 0 {ax_pt:.3f} {ay_pt:.3f} cm BT /F1 {f_sz:.2f} Tf 0 {y_off_pt:.2f} Td ({safe_lbl}) Tj ET Q")
 
             self.rect(curr_x, top_y + top8_h, cw, pct_h)
-            if pct_lbl:
+            if sub_lbl:
                 self.set_xy(curr_x - 0.2, top_y + top8_h + 0.2)
-                self.set_font('Arial', 'B', pct_sz)
+                self.set_font('Arial', 'B', sub_sz)
                 self.set_text_color(0, 0, 0)
-                self.cell(cw + 0.4, pct_h - 0.4, pct_lbl, 0, 0, 'C')
+                self.cell(cw + 0.4, pct_h - 0.4, sub_lbl, 0, 0, 'C')
 
             curr_x += cw
 
