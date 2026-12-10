@@ -823,7 +823,7 @@ st.markdown("""
 
 
 # ==============================================================================
-# UPDATED ResultPDF: FULL A4 FIT + ENLARGED TEXT + PRINCIPAL COMMENT LOGIC
+# PROPORTIONAL A4 ResultPDF: CLEAN CELL FIT + FULL A4 LAYOUT + PRINCIPAL LOGIC
 # ==============================================================================
 class ResultPDF(FPDF):
     def __init__(self, orientation='P', unit='mm', format='A4'):
@@ -858,12 +858,12 @@ class ResultPDF(FPDF):
             try:
                 self.image(LOGO_PATH, x + 0.8, y + 0.8, w - 1.6, h - 1.6)
             except Exception:
-                self.set_font('Arial', 'B', 11)
+                self.set_font('Arial', 'B', 8.5)
                 self.set_text_color(120, 120, 120)
                 self.set_xy(x, y + h / 2 - 2)
                 self.cell(w, 4, "LOGO", 0, 0, 'C')
         else:
-            self.set_font('Arial', 'B', 11)
+            self.set_font('Arial', 'B', 8.5)
             self.set_text_color(120, 120, 120)
             self.set_xy(x, y + h / 2 - 2)
             self.cell(w, 4, "LOGO", 0, 0, 'C')
@@ -874,39 +874,39 @@ class ResultPDF(FPDF):
         self._draw_outer_frame()
 
         # 1. HEADER SECTION (Full A4 width: 5..205 mm)
-        self._draw_logo_box(6.5, 5.5, 21.0, 21.0)
+        self._draw_logo_box(6.5, 5.5, 20.5, 20.5)
 
-        self.set_xy(29.0, 6.0)
-        self.set_font('Times', 'B', 30)
+        self.set_xy(28.5, 6.0)
+        self.set_font('Times', 'B', 24)
         self.set_text_color(0, 0, 0)
-        self.cell(39.0, 12.0, "RUBY", 0, 0, 'L')
+        self.cell(32.0, 11.5, "RUBY", 0, 0, 'L')
 
-        self.set_xy(69.0, 6.5)
-        self.set_font('Times', 'B', 22.5)
+        self.set_xy(61.5, 6.5)
+        self.set_font('Times', 'B', 18)
         self.set_text_color(0, 0, 0)
-        self.cell(135.0, 7.5, "SPRINGFIELD COLLEGE", 0, 1, 'L')
+        self.cell(142.0, 7.0, "SPRINGFIELD COLLEGE", 0, 1, 'L')
 
-        self.set_xy(69.0, 14.2)
-        self.set_font('Arial', '', 11.5)
+        self.set_xy(61.5, 14.0)
+        self.set_font('Arial', '', 8.8)
         self.set_text_color(0, 0, 0)
-        self.cell(135.0, 4.8, "Circular Road Before Polofield, old G.R.A. P.O. Box2205, Maiduguri, Borno State", 0, 1, 'L')
+        self.cell(142.0, 4.5, "Circular Road Before Polofield, old G.R.A. P.O. Box2205, Maiduguri, Borno State", 0, 1, 'L')
 
-        self.set_xy(29.0, 20.5)
-        self.set_font('Arial', 'B', 12.5)
+        self.set_xy(28.5, 20.2)
+        self.set_font('Arial', 'B', 9.5)
         self.set_text_color(0, 0, 0)
-        self.cell(175.0, 5.2, "Motto: The Citadel of Supreme Excellence", 0, 1, 'C')
+        self.cell(175.0, 5.0, "Motto: The Citadel of Supreme Excellence", 0, 1, 'C')
 
         self._set_thin()
-        self.line(5, 27.5, 205, 27.5)
-        self.set_y(28.3)
+        self.line(5, 27.2, 205, 27.2)
+        self.set_y(28.0)
 
     def footer(self):
-        self.set_y(-4.2)
-        self.set_font('Arial', 'I', 9.0)
+        self.set_y(-4.0)
+        self.set_font('Arial', 'I', 7.2)
         self.set_text_color(0, 0, 0)
         footer_note = "Copyright @2026 Ruby Springfield College (A Citadel of Supreme Excellence) Powered by SumiLogics(NJA)"
-        self.cell(158, 3.8, footer_note, 0, 0, 'L')
-        self.cell(42, 3.8, f'Page {self.page_no()}', 0, 0, 'R')
+        self.cell(160, 3.5, footer_note, 0, 0, 'L')
+        self.cell(40, 3.5, f'Page {self.page_no()}', 0, 0, 'R')
         self._draw_outer_frame()
 
     def student_info_box(self, student_name, adm, s_class, term, summary):
@@ -946,15 +946,15 @@ class ResultPDF(FPDF):
             ("No. Subject Passed", subs_passed, True),
         ]
 
-        row_step = 4.5
+        row_step = 4.4
         for idx, (lbl, val, is_bold) in enumerate(left_items):
             ry = start_y + idx * row_step
             self.set_xy(6.5, ry)
-            self.set_font('Arial', 'B', 11.5)
+            self.set_font('Arial', 'B', 8.8)
             self.set_text_color(0, 0, 0)
             self.cell(42, row_step, lbl, 0, 0, 'L')
 
-            self.set_font('Arial', 'B' if is_bold else '', 11.5)
+            self.set_font('Arial', 'B' if is_bold else '', 8.8)
             self.cell(76, row_step, f" {val}", 0, 0, 'L')
             self._set_thin()
             self.line(48.5, ry + row_step - 0.5, 124.5, ry + row_step - 0.5)
@@ -969,24 +969,24 @@ class ResultPDF(FPDF):
         for idx, (lbl, val) in enumerate(right_items):
             ry = start_y + idx * row_step
             self.set_xy(128.5, ry)
-            self.set_font('Arial', 'B', 11.5)
+            self.set_font('Arial', 'B', 8.8)
             self.set_text_color(0, 0, 0)
             self.cell(38, row_step, lbl, 0, 0, 'L')
 
-            self.set_font('Arial', 'B' if idx in [0, 1, 3] else '', 11.5)
+            self.set_font('Arial', 'B' if idx in [0, 1, 3] else '', 8.8)
             self.cell(37, row_step, f" {val}", 0, 0, 'L')
             self._set_thin()
             self.line(166.5, ry + row_step - 0.5, 203.5, ry + row_step - 0.5)
 
-        banner_w = 96
-        banner_h = 5.4
+        banner_w = 94
+        banner_h = 5.2
         banner_x = 105 - banner_w / 2
         banner_y = start_y + 7 * row_step + 0.4
         self._set_thin()
         self.set_fill_color(242, 244, 248)
         self.rect(banner_x, banner_y, banner_w, banner_h, 'DF')
         self.set_xy(banner_x, banner_y)
-        self.set_font('Arial', 'B', 12.5)
+        self.set_font('Arial', 'B', 9.8)
         self.set_text_color(0, 0, 0)
         self.cell(banner_w, banner_h, "TERMINAL REPORT SHEET", 0, 0, 'C')
 
@@ -1014,21 +1014,21 @@ class ResultPDF(FPDF):
         table_bottom = top_y + hdr_h + num_rows * row_h
 
         self.rect(6.5, top_y, col_w[0], hdr_h)
-        self.set_xy(6.5, top_y + hdr_h / 2 - 2.6)
-        self.set_font('Arial', 'B', 13.0)
+        self.set_xy(6.5, top_y + hdr_h / 2 - 2.2)
+        self.set_font('Arial', 'B', 9.5)
         self.set_text_color(0, 0, 0)
-        self.cell(col_w[0], 5.2, "SUBJECT", 0, 0, 'C')
+        self.cell(col_w[0], 4.4, "SUBJECT", 0, 0, 'C')
 
         cols_meta = [
-            ("1st CA", "1st CA", 11.5, 9.5),
-            ("2nd CA", "2nd CA", 11.5, 9.5),
-            ("3rd CA", "3rd CA", 11.5, 9.5),
-            ("4th CA", "4th CA", 11.5, 9.5),
-            ("CA Tot", "CA Tot", 11.5, 9.5),
-            ("Exam", "Exam", 11.5, 9.5),
-            ("Total", "Total", 11.5, 9.5),
-            ("Pos", "Pos", 11.5, 9.5),
-            ("Grade", "Grade", 11.0, 9.2),
+            ("1st CA", "1st CA", 7.8, 7.2),
+            ("2nd CA", "2nd CA", 7.8, 7.2),
+            ("3rd CA", "3rd CA", 7.8, 7.2),
+            ("4th CA", "4th CA", 7.8, 7.2),
+            ("CA Tot", "CA Tot", 7.8, 7.2),
+            ("Exam", "Exam", 7.8, 7.2),
+            ("Total", "Total", 7.8, 7.2),
+            ("Pos", "Pos", 7.8, 7.2),
+            ("Grade", "Grade", 7.6, 7.0),
         ]
 
         curr_x = 6.5 + col_w[0]
@@ -1038,7 +1038,7 @@ class ResultPDF(FPDF):
 
             # Bottom-to-top (90 deg CCW) centered inside column box above sub-header row
             ax_mm = curr_x + cw * 0.56
-            ay_mm = top_y + top8_h - 1.2
+            ay_mm = top_y + top8_h - 2.0
             ax_pt = ax_mm * self.k
             ay_pt = (self.h - ay_mm) * self.k
             y_off_pt = -(f_sz * 0.35)
@@ -1071,34 +1071,34 @@ class ResultPDF(FPDF):
             for c_idx, cw in enumerate(col_w):
                 self.rect(cx, ry, cw, row_h)
                 if has_data:
-                    self.set_xy(cx, ry + 0.25)
+                    self.set_xy(cx, ry + 0.35)
                     if c_idx == 0:
-                        self.set_font('Arial', 'B', 10.5)
-                        self.cell(cw, row_h - 0.5, f" {sub_name[:22]}", 0, 0, 'L')
+                        self.set_font('Arial', 'B', 8.2)
+                        self.cell(cw, row_h - 0.7, f" {sub_name[:22]}", 0, 0, 'L')
                     elif c_idx in [1, 2, 3, 4]:
                         key_map = {1: 'T1', 2: 'T2', 3: 'T3', 4: 'T4'}
                         v = sc_dict.get(key_map[c_idx], '')
                         v_s = str(v).split('.')[0] if v not in [None, '', 0, 0.0, '0'] else ''
-                        self.set_font('Arial', '', 10.5)
-                        self.cell(cw, row_h - 0.5, v_s, 0, 0, 'C')
+                        self.set_font('Arial', '', 8.2)
+                        self.cell(cw, row_h - 0.7, v_s, 0, 0, 'C')
                     elif c_idx == 5:
                         v_s = str(sc_dict.get('CA', '')).split('.')[0]
-                        self.set_font('Arial', '', 10.5)
-                        self.cell(cw, row_h - 0.5, v_s, 0, 0, 'C')
+                        self.set_font('Arial', '', 8.2)
+                        self.cell(cw, row_h - 0.7, v_s, 0, 0, 'C')
                     elif c_idx == 6:
                         v_s = str(sc_dict.get('Exam', '')).split('.')[0]
-                        self.set_font('Arial', '', 10.5)
-                        self.cell(cw, row_h - 0.5, v_s, 0, 0, 'C')
+                        self.set_font('Arial', '', 8.2)
+                        self.cell(cw, row_h - 0.7, v_s, 0, 0, 'C')
                     elif c_idx == 7:
                         t_num = float(sc_dict.get('Total', 0) or 0)
                         v_s = str(int(t_num)) if t_num.is_integer() else str(t_num)
-                        self.set_font('Arial', 'B', 11.0)
-                        self.cell(cw, row_h - 0.5, v_s, 0, 0, 'C')
+                        self.set_font('Arial', 'B', 8.5)
+                        self.cell(cw, row_h - 0.7, v_s, 0, 0, 'C')
                     elif c_idx == 8:
                         raw_pos = sc_dict.get('Pos', '') or subject_pos_map.get(sub_key, '')
                         p_s = ordinal_suffix(raw_pos)
-                        self.set_font('Arial', 'B', 10.0)
-                        self.cell(cw, row_h - 0.5, p_s, 0, 0, 'C')
+                        self.set_font('Arial', 'B', 8.0)
+                        self.cell(cw, row_h - 0.7, p_s, 0, 0, 'C')
                     elif c_idx == 9:
                         t_num = float(sc_dict.get('Total', 0) or 0)
                         if t_num >= 75: g = "A1"
@@ -1110,8 +1110,8 @@ class ResultPDF(FPDF):
                         elif t_num >= 45: g = "D7"
                         elif t_num >= 40: g = "E8"
                         else: g = "F9"
-                        self.set_font('Arial', 'B', 10.8)
-                        self.cell(cw, row_h - 0.5, g, 0, 0, 'C')
+                        self.set_font('Arial', 'B', 8.2)
+                        self.cell(cw, row_h - 0.7, g, 0, 0, 'C')
                 cx += cw
 
         sb_x = 136.0
@@ -1131,22 +1131,22 @@ class ResultPDF(FPDF):
             ry = top_y + i * unit_h
             self.rect(sb_x, ry, sb_lbl_w, unit_h)
             self.rect(sb_x + sb_lbl_w, ry, sb_val_w, unit_h)
-            self.set_xy(sb_x + 0.5, ry + 0.15)
-            self.set_font('Arial', 'B', 10.5)
-            self.cell(sb_lbl_w - 1, unit_h - 0.3, slbl, 0, 0, 'L')
-            self.set_xy(sb_x + sb_lbl_w, ry + 0.15)
-            self.set_font('Arial', 'B', 10.5)
-            self.cell(sb_val_w, unit_h - 0.3, sval, 0, 0, 'C')
+            self.set_xy(sb_x + 0.5, ry + 0.25)
+            self.set_font('Arial', 'B', 8.2)
+            self.cell(sb_lbl_w - 1, unit_h - 0.5, slbl, 0, 0, 'L')
+            self.set_xy(sb_x + sb_lbl_w, ry + 0.25)
+            self.set_font('Arial', 'B', 8.2)
+            self.cell(sb_val_w, unit_h - 0.5, sval, 0, 0, 'C')
 
         avg_ry = top_y + 2 * unit_h
         self.rect(sb_x, avg_ry, sb_lbl_w, unit_h)
         self.rect(sb_x + sb_lbl_w, avg_ry, sb_val_w, unit_h)
-        self.set_xy(sb_x + 0.5, avg_ry + 0.15)
-        self.set_font('Arial', 'B', 10.5)
-        self.cell(sb_lbl_w - 1, unit_h - 0.3, "Grand Average:", 0, 0, 'L')
-        self.set_xy(sb_x + sb_lbl_w, avg_ry + 0.15)
-        self.set_font('Arial', 'B', 10.5)
-        self.cell(sb_val_w, unit_h - 0.3, avg_sc_txt, 0, 0, 'C')
+        self.set_xy(sb_x + 0.5, avg_ry + 0.25)
+        self.set_font('Arial', 'B', 8.2)
+        self.cell(sb_lbl_w - 1, unit_h - 0.5, "Grand Average:", 0, 0, 'L')
+        self.set_xy(sb_x + sb_lbl_w, avg_ry + 0.25)
+        self.set_font('Arial', 'B', 8.2)
+        self.cell(sb_val_w, unit_h - 0.5, avg_sc_txt, 0, 0, 'C')
 
         box3_y = top_y + 3 * unit_h
         box3_h = 3 * unit_h
@@ -1156,18 +1156,18 @@ class ResultPDF(FPDF):
         pos_ry = top_y + 6 * unit_h
         self.rect(sb_x, pos_ry, sb_lbl_w, unit_h)
         self.rect(sb_x + sb_lbl_w, pos_ry, sb_val_w, unit_h)
-        self.set_xy(sb_x + 0.5, pos_ry + 0.15)
-        self.set_font('Arial', 'B', 10.5)
-        self.cell(sb_lbl_w - 1, unit_h - 0.3, "Position:", 0, 0, 'L')
-        self.set_xy(sb_x + sb_lbl_w, pos_ry + 0.15)
-        self.set_font('Arial', 'B', 10.5)
-        self.cell(sb_val_w, unit_h - 0.3, pos_sc_txt, 0, 0, 'C')
+        self.set_xy(sb_x + 0.5, pos_ry + 0.25)
+        self.set_font('Arial', 'B', 8.2)
+        self.cell(sb_lbl_w - 1, unit_h - 0.5, "Position:", 0, 0, 'L')
+        self.set_xy(sb_x + sb_lbl_w, pos_ry + 0.25)
+        self.set_font('Arial', 'B', 8.2)
+        self.cell(sb_val_w, unit_h - 0.5, pos_sc_txt, 0, 0, 'C')
 
         tc_ry = top_y + 7 * unit_h
         self.rect(sb_x, tc_ry, sb_w, unit_h)
-        self.set_xy(sb_x, tc_ry + 0.15)
-        self.set_font('Arial', 'B', 12.0)
-        self.cell(sb_w, unit_h - 0.3, "Teacher's Comment", 0, 0, 'C')
+        self.set_xy(sb_x, tc_ry + 0.25)
+        self.set_font('Arial', 'B', 8.8)
+        self.cell(sb_w, unit_h - 0.5, "Teacher's Comment", 0, 0, 'C')
 
         comment_lines = []
         if t_comment_txt:
@@ -1175,7 +1175,7 @@ class ResultPDF(FPDF):
             line_buf = ""
             for w in words:
                 test_buf = f"{line_buf} {w}".strip()
-                if len(test_buf) <= 28:
+                if len(test_buf) <= 34:
                     line_buf = test_buf
                 else:
                     comment_lines.append(line_buf)
@@ -1188,9 +1188,9 @@ class ResultPDF(FPDF):
             self.line(sb_x, ry, sb_x + sb_w, ry)
             self.line(sb_x, ry + row_h, sb_x + sb_w, ry + row_h)
             if r_idx < len(comment_lines):
-                self.set_xy(sb_x + 1.0, ry + 0.3)
-                self.set_font('Arial', 'I', 10.5)
-                self.cell(sb_w - 2.0, row_h - 0.6, comment_lines[r_idx], 0, 0, 'L')
+                self.set_xy(sb_x + 1.0, ry + 0.35)
+                self.set_font('Arial', 'I', 8.2)
+                self.cell(sb_w - 2.0, row_h - 0.7, comment_lines[r_idx], 0, 0, 'L')
 
         self._set_med()
         self.line(5, table_bottom, 205, table_bottom)
@@ -1224,9 +1224,9 @@ class ResultPDF(FPDF):
         self.rect(beh_x, bs_top, beh_w_lbl, b_row_h)
         self.rect(beh_x + beh_w_lbl, bs_top, beh_w_r, b_row_h)
         self.rect(beh_x + beh_w_lbl + beh_w_r, bs_top, beh_w_r, b_row_h)
-        self.set_xy(beh_x + 0.5, bs_top + 0.2)
-        self.set_font('Arial', 'B', 11.5)
-        self.cell(beh_w_lbl - 1, b_row_h - 0.4, "Behaviour (A)", 0, 0, 'L')
+        self.set_xy(beh_x + 0.5, bs_top + 0.3)
+        self.set_font('Arial', 'B', 8.5)
+        self.cell(beh_w_lbl - 1, b_row_h - 0.6, "Behaviour (A)", 0, 0, 'L')
 
         for idx, trait in enumerate(beh_traits):
             ry = bs_top + (idx + 1) * b_row_h
@@ -1234,9 +1234,9 @@ class ResultPDF(FPDF):
             self.rect(beh_x + beh_w_lbl, ry, beh_w_r, b_row_h)
             self.rect(beh_x + beh_w_lbl + beh_w_r, ry, beh_w_r, b_row_h)
 
-            self.set_xy(beh_x + 0.5, ry + 0.2)
-            self.set_font('Arial', '', 11.0)
-            self.cell(beh_w_lbl - 1, b_row_h - 0.4, trait, 0, 0, 'L')
+            self.set_xy(beh_x + 0.5, ry + 0.3)
+            self.set_font('Arial', '', 8.0)
+            self.cell(beh_w_lbl - 1, b_row_h - 0.6, trait, 0, 0, 'L')
 
             raw_v = None
             for cand in [trait.strip().lower(), trait.strip().lower().replace(" ", "_")]:
@@ -1247,8 +1247,8 @@ class ResultPDF(FPDF):
                 raw_v = beh_vals_list[idx]
             v_clean = str(raw_v).split('.')[0].strip() if raw_v not in [None, '', 'nan', 'None'] else ''
             if v_clean:
-                self.set_xy(beh_x + beh_w_lbl, ry + 0.2)
-                self.cell(beh_w_r, b_row_h - 0.4, v_clean, 0, 0, 'C')
+                self.set_xy(beh_x + beh_w_lbl, ry + 0.3)
+                self.cell(beh_w_r, b_row_h - 0.6, v_clean, 0, 0, 'C')
 
         sk_x = 59.5
         sk_w_lbl = 33.0
@@ -1266,18 +1266,18 @@ class ResultPDF(FPDF):
 
         self.rect(sk_x, bs_top, sk_w_lbl, b_row_h)
         self.rect(sk_x + sk_w_lbl, bs_top, sk_w_r, b_row_h)
-        self.set_xy(sk_x + 0.5, bs_top + 0.2)
-        self.set_font('Arial', 'B', 11.5)
-        self.cell(sk_w_lbl - 1, b_row_h - 0.4, "SKILLS (B)", 0, 0, 'L')
+        self.set_xy(sk_x + 0.5, bs_top + 0.3)
+        self.set_font('Arial', 'B', 8.5)
+        self.cell(sk_w_lbl - 1, b_row_h - 0.6, "SKILLS (B)", 0, 0, 'L')
 
         for idx, trait in enumerate(sk_traits):
             ry = bs_top + (idx + 1) * b_row_h
             self.rect(sk_x, ry, sk_w_lbl, b_row_h)
             self.rect(sk_x + sk_w_lbl, ry, sk_w_r, b_row_h)
 
-            self.set_xy(sk_x + 0.5, ry + 0.2)
-            self.set_font('Arial', '', 11.0)
-            self.cell(sk_w_lbl - 1, b_row_h - 0.4, trait, 0, 0, 'L')
+            self.set_xy(sk_x + 0.5, ry + 0.3)
+            self.set_font('Arial', '', 8.0)
+            self.cell(sk_w_lbl - 1, b_row_h - 0.6, trait, 0, 0, 'L')
 
             raw_sv = None
             for cand in [trait.strip().lower(), trait.strip().lower().replace(" ", "_")]:
@@ -1288,8 +1288,8 @@ class ResultPDF(FPDF):
                 raw_sv = sk_vals_list[idx]
             sv_clean = str(raw_sv).split('.')[0].strip() if raw_sv not in [None, '', 'nan', 'None'] else ''
             if sv_clean:
-                self.set_xy(sk_x + sk_w_lbl, ry + 0.2)
-                self.cell(sk_w_r, b_row_h - 0.4, sv_clean, 0, 0, 'C')
+                self.set_xy(sk_x + sk_w_lbl, ry + 0.3)
+                self.cell(sk_w_r, b_row_h - 0.6, sv_clean, 0, 0, 'C')
 
         rk_x = 102.0
         rk_w = 101.5
@@ -1305,15 +1305,15 @@ class ResultPDF(FPDF):
             ("1. Has no regard for observable trait", False),
         ]
         for idx, (k_txt, is_b) in enumerate(key_rows):
-            ky = bs_top + 0.3 + idx * 3.5
+            ky = bs_top + 0.4 + idx * 3.5
             self.set_xy(rk_x + 1.0, ky)
-            self.set_font('Arial', 'B' if is_b else '', 10.5)
-            self.cell(rk_w - 2.0, 3.3, k_txt, 0, 0, 'L')
+            self.set_font('Arial', 'B' if is_b else '', 7.6)
+            self.cell(rk_w - 2.0, 3.2, k_txt, 0, 0, 'L')
 
         et_y = bs_top + rk_h + 0.8
         self.set_xy(rk_x, et_y)
-        self.set_font('Arial', 'B', 12.0)
-        self.cell(rk_w, 3.8, "Consider Extra Tutoring in:", 0, 0, 'L')
+        self.set_font('Arial', 'B', 8.8)
+        self.cell(rk_w, 3.6, "Consider Extra Tutoring in:", 0, 0, 'L')
 
         extra_subs = summary.get('extra_tutoring', []) if summary.get('avg') not in ["N/A", 0, "0", None] else []
         for idx in range(6):
@@ -1321,7 +1321,7 @@ class ResultPDF(FPDF):
             self.line(rk_x, ly + 2.8, rk_x + rk_w, ly + 2.8)
             if idx < len(extra_subs):
                 self.set_xy(rk_x + 1.0, ly)
-                self.set_font('Arial', '', 10.5)
+                self.set_font('Arial', '', 7.8)
                 self.cell(rk_w - 2.0, 2.8, str(extra_subs[idx]), 0, 0, 'L')
 
         # 5. FOOTER REMARKS & SIGNATURES SECTION (Full A4 bottom: up to 292.0 mm)
@@ -1365,18 +1365,18 @@ class ResultPDF(FPDF):
                 self.rect(5.3, ry, 199.4, f_row_h, 'F')
 
             self.set_text_color(0, 0, 0)
-            self.set_xy(6.5, ry + 0.8)
-            self.set_font('Arial', 'B', 11.5)
-            self.cell(56.0, f_row_h - 1.6, flbl, 0, 0, 'L')
+            self.set_xy(6.5, ry + 1.0)
+            self.set_font('Arial', 'B', 8.5)
+            self.cell(56.0, f_row_h - 2.0, flbl, 0, 0, 'L')
 
-            self.set_xy(62.5, ry + 0.8)
-            self.set_font('Arial', 'B', 11.5)
-            self.cell(4.0, f_row_h - 1.6, ":", 0, 0, 'C')
+            self.set_xy(62.5, ry + 1.0)
+            self.set_font('Arial', 'B', 8.5)
+            self.cell(4.0, f_row_h - 2.0, ":", 0, 0, 'C')
 
             val_end_x = 166.0 if idx == 3 else 203.5
-            self.set_xy(67.0, ry + 0.8)
-            self.set_font('Arial', 'BI' if idx == 3 else ('I' if idx in [1, 2] else ''), 11.5)
-            self.cell(val_end_x - 67.5, f_row_h - 1.6, fval, 0, 0, 'L')
+            self.set_xy(67.0, ry + 1.0)
+            self.set_font('Arial', 'BI' if idx == 3 else ('I' if idx in [1, 2] else ''), 8.4)
+            self.cell(val_end_x - 67.5, f_row_h - 2.0, fval, 0, 0, 'L')
 
             if idx < len(f_rows_spec) - 1:
                 self._set_thin()
@@ -1407,12 +1407,12 @@ class ResultPDF(FPDF):
         row_h = 5.4
 
         curr_x = 10.0
-        self.set_font('Arial', 'B', 12.5)
+        self.set_font('Arial', 'B', 9.0)
         self.set_text_color(0, 0, 0)
         for i, h in enumerate(headers):
             self.rect(curr_x, top_y, col_w[i], hdr_h)
-            self.set_xy(curr_x, top_y + 0.8)
-            self.cell(col_w[i], hdr_h - 1.6, h, 0, 0, 'C')
+            self.set_xy(curr_x, top_y + 1.0)
+            self.cell(col_w[i], hdr_h - 2.0, h, 0, 0, 'C')
             curr_x += col_w[i]
 
         r_idx = 0
@@ -1431,9 +1431,9 @@ class ResultPDF(FPDF):
             cx = 10.0
             for c_i, v_str in enumerate(vals):
                 self.rect(cx, ry, col_w[c_i], row_h)
-                self.set_xy(cx, ry + 0.7)
-                self.set_font('Arial', 'B' if c_i in [0, 5] else '', 11.5)
-                self.cell(col_w[c_i], row_h - 1.4, v_str, 0, 0, 'L' if c_i == 0 else 'C')
+                self.set_xy(cx, ry + 0.8)
+                self.set_font('Arial', 'B' if c_i in [0, 5] else '', 8.5)
+                self.cell(col_w[c_i], row_h - 1.6, v_str, 0, 0, 'L' if c_i == 0 else 'C')
                 cx += col_w[c_i]
             r_idx += 1
 
