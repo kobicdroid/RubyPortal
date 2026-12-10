@@ -747,23 +747,23 @@ class ResultPDF(FPDF):
         self.rect(0, 0, 210, 297, 'F')
         self._draw_outer_frame()
 
-        # 1. HEADER SECTION (Arranged to match reference top banner)
+        # 1. HEADER SECTION (RUBY joined close to SPRINGFIELD COLLEGE)
         self._draw_logo_box(10.0, 7.5, 19.0, 19.0)
 
-        self.set_xy(30.5, 8.5)
-        self.set_font('Times', 'B', 26)
+        self.set_xy(30.5, 8.2)
+        self.set_font('Times', 'B', 25)
         self.set_text_color(0, 0, 0)
-        self.cell(34, 11.5, "RUBY", 0, 0, 'L')
+        self.cell(34.0, 11.5, "RUBY", 0, 0, 'L')
 
-        self.set_xy(65.0, 8.0)
+        self.set_xy(66.5, 8.6)
         self.set_font('Times', 'B', 17.5)
         self.set_text_color(0, 0, 0)
-        self.cell(135.0, 7.2, "SPRINGFIELD COLLEGE", 0, 1, 'C')
+        self.cell(133.5, 7.2, "SPRINGFIELD COLLEGE", 0, 1, 'L')
 
-        self.set_xy(65.0, 15.3)
+        self.set_xy(66.5, 15.6)
         self.set_font('Arial', '', 8.6)
         self.set_text_color(0, 0, 0)
-        self.cell(135.0, 4.4, "Circular Road Before Polofield, old G.R.A. P.O. Box2205, Maiduguri, Borno State", 0, 1, 'C')
+        self.cell(133.5, 4.4, "Circular Road Before Polofield, old G.R.A. P.O. Box2205, Maiduguri, Borno State", 0, 1, 'L')
 
         self.set_xy(30.5, 21.0)
         self.set_font('Arial', '', 9.2)
@@ -901,15 +901,18 @@ class ResultPDF(FPDF):
             ("Grade", "", 7.2, 6.0),
         ]
 
+        mm_to_pt = 72.0 / 25.4
+        page_h_mm = 297.0
+
         curr_x = 10 + col_w[0]
         for idx, (h_lbl, pct_lbl, f_sz, pct_sz) in enumerate(cols_meta):
             cw = col_w[idx + 1]
             self.rect(curr_x, top_y, cw, top8_h)
             self.set_font('Arial', 'B', f_sz)
             self.set_text_color(0, 0, 0)
-            px = curr_x + cw / 2 + 1.0
-            py = top_y + top8_h - 1.2
-            self._out(f"q 0 -1 1 0 {px * self.k:.2f} {(self.h - py) * self.k:.2f} cm")
+            cx_mm = curr_x + cw / 2.0 + 1.1
+            by_mm = page_h_mm - (top_y + top8_h - 1.5)
+            self._out(f"q 0 1 -1 0 {cx_mm * mm_to_pt:.2f} {by_mm * mm_to_pt:.2f} cm")
             self.text(0, 0, h_lbl)
             self._out("Q")
 
@@ -1233,15 +1236,15 @@ class ResultPDF(FPDF):
                 self._set_thin()
                 self.line(8.3, ry + f_row_h, 201.7, ry + f_row_h)
 
-        stamp_y = footer_top - 16.5
+        principal_row_y = footer_top + 3 * f_row_h
         if 'STAMP_PATH' in globals() and STAMP_PATH and os.path.exists(STAMP_PATH):
             try:
-                self.image(STAMP_PATH, 158.0, stamp_y, 26.0, 14.0)
+                self.image(STAMP_PATH, 166.0, principal_row_y - 2.5, 28.0, 11.0)
             except Exception:
                 pass
         if 'SIG_PATH' in globals() and SIG_PATH and os.path.exists(SIG_PATH):
             try:
-                self.image(SIG_PATH, 165.0, stamp_y + 2.0, 14.0, 9.0)
+                self.image(SIG_PATH, 171.0, principal_row_y - 1.5, 16.0, 8.5)
             except Exception:
                 pass
 
