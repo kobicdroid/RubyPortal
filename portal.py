@@ -2,9 +2,6 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 from fpdf import FPDF
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen import canvas as rl_canvas
-from reportlab.lib import colors as rl_colors
 import os
 import glob  
 import random
@@ -698,614 +695,644 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# --- 1-PAGE PORTRAIT A4 RESULT TEMPLATE PDF GENERATOR LOGIC ---
-def generate_result_template_pdf(output_path="Ruby_Springfield_College_Result_Template.pdf"):
-    """Generates the exact 1-page portrait A4 PDF student terminal report card template."""
-    c = rl_canvas.Canvas(output_path, pagesize=A4)
-    width, height = A4  # 595.27 x 841.89 pt
 
-    margin_x = 24
-    top_y = height - 20
-    bottom_y = 20
-    content_w = width - 2 * margin_x
-    content_h = top_y - bottom_y
-
-    def set_med():
-        c.setLineWidth(1.4)
-        c.setStrokeColor(rl_colors.black)
-
-    def set_thin():
-        c.setLineWidth(0.5)
-        c.setStrokeColor(rl_colors.black)
-
-    # Outer medium black border box
-    set_med()
-    c.rect(margin_x, bottom_y, content_w, content_h)
-
-    # 1. HEADER SECTION
-    header_h = 84
-    header_bottom = top_y - header_h
-
-    logo_size = 58
-    logo_x = margin_x + 8
-    logo_y = top_y - 8 - logo_size
-    set_thin()
-    c.rect(logo_x, logo_y, logo_size, logo_size)
-    c.setFont("Helvetica", 7)
-    c.setFillColor(rl_colors.grey)
-    c.drawCentredString(logo_x + logo_size / 2, logo_y + logo_size / 2 - 2, "LOGO")
-
-    ruby_x = logo_x + logo_size + 6
-    c.setFillColor(rl_colors.HexColor("#0A192F"))
-    c.setFont("Times-Bold", 32)
-    c.drawString(ruby_x, logo_y + 20, "RUbY")
-
-    right_area_center = ruby_x + 95 + (margin_x + content_w - (ruby_x + 95)) / 2
-    c.setFillColor(rl_colors.black)
-    c.setFont("Times-Bold", 18)
-    c.drawCentredString(right_area_center, top_y - 26, "SPRINGFIELD COLLEGE")
-
-    c.setFillColor(rl_colors.red)
-    c.setFont("Times-Roman", 10)
-    c.drawCentredString(right_area_center, top_y - 42, "(Motto: A Citedel of Supreme Execellence)")
-
-    c.setFillColor(rl_colors.black)
-    c.setFont("Helvetica", 10.5)
-    c.drawCentredString(margin_x + content_w / 2 + 28, header_bottom + 7, "Oppsite Polo Field , Old GRA, Maiduguri, Borno State, 08131032577")
-
-    set_thin()
-    c.line(margin_x, header_bottom, margin_x + content_w, header_bottom)
-
-    # 2. STUDENT BIODATA SECTION
-    bio_h = 132
-    bio_bottom = header_bottom - bio_h
-
-    c.setFillColor(rl_colors.black)
-    left_labels = [
-        ("Name of student:", ""),
-        ("Age:", ""),
-        ("State of Origin:", ""),
-        ("Local Gov't Area:", ""),
-        ("Student ID", ""),
-        ("No. Subject Offered", "0"),
-        ("No. Subject Passed", "0"),
-    ]
-
-    row_step = 15.5
-    start_bio_y = header_bottom - 15
-    left_x = margin_x + 6
-    line_start_x = margin_x + 122
-    line_end_x = margin_x + 345
-
-    for idx, (lbl, val) in enumerate(left_labels):
-        y_pos = start_bio_y - idx * row_step
-        c.setFont("Helvetica-Bold", 10.5)
-        c.drawString(left_x, y_pos, lbl)
-        if val:
-            c.setFont("Helvetica", 10.5)
-            c.drawString(line_start_x + 4, y_pos, val)
-        set_thin()
-        c.line(line_start_x, y_pos - 2, line_end_x, y_pos - 2)
-
-    right_labels = ["Term:", "Class:", "Next Term Begins:", "Remarks:"]
-    r_label_x = margin_x + 362
-    r_line_start = margin_x + 462
-    r_line_end = margin_x + content_w - 6
-
-    for idx, lbl in enumerate(right_labels):
-        y_pos = start_bio_y - idx * row_step
-        c.setFont("Helvetica-Bold", 10.5)
-        c.drawString(r_label_x, y_pos, lbl)
-        set_thin()
-        c.line(r_line_start, y_pos - 2, r_line_end, y_pos - 2)
-
-    banner_w = 230
-    banner_h = 16
-    banner_x = margin_x + (content_w - banner_w) / 2
-    banner_y = bio_bottom + 4
-    set_thin()
-    c.setFillColor(rl_colors.HexColor("#F2F4F8"))
-    c.rect(banner_x, banner_y, banner_w, banner_h, fill=1, stroke=1)
-    c.setFillColor(rl_colors.black)
-    c.setFont("Helvetica-Bold", 10.5)
-    c.drawCentredString(margin_x + content_w / 2, banner_y + 4, "TERMINAL REPORT SHEET")
-
-    set_med()
-    c.line(margin_x, bio_bottom, margin_x + content_w, bio_bottom)
-
-    # 3. ACADEMIC SCORES TABLE & SUMMARY SIDEBAR
-    acad_top = bio_bottom
-    hdr_unit_h = 9.5
-    hdr_total_h = 9 * hdr_unit_h
-    pct_row_h = 12.0
-    top8_h = hdr_total_h - pct_row_h
-    subj_row_h = 12.2
-    num_subj_rows = 24
-    grid_body_h = num_subj_rows * subj_row_h
-    acad_total_h = hdr_total_h + grid_body_h
-    acad_bottom = acad_top - acad_total_h
-
-    col_widths = [128, 22, 22, 22, 22, 26, 22, 24, 24, 24]
-    left_table_w = sum(col_widths)
-    sidebar_x = margin_x + left_table_w
-    sidebar_w = content_w - left_table_w
-
-    set_thin()
-    c.rect(margin_x, acad_top - hdr_total_h, col_widths[0], hdr_total_h)
-    c.setFont("Helvetica-Bold", 11)
-    c.setFillColor(rl_colors.black)
-    c.drawCentredString(margin_x + col_widths[0] / 2, acad_top - hdr_total_h / 2 - 4, "SUBJECT")
-
-    rot_headers = [
-        ("1st Test", "10%", 9.5),
-        ("2nd Test", "10%", 9.5),
-        ("3rd Test", "10%", 9.5),
-        ("Other Test", "10%", 9.5),
-        ("Total Test Summary", "40%", 8.5),
-        ("Exam", "60%", 9.5),
-        ("Total", "100%", 9.5),
-        ("Position", "", 9.0),
-        ("Grade", "", 9.5),
-    ]
-
-    curr_x = margin_x + col_widths[0]
-    for idx, (htext, pct_txt, fsz) in enumerate(rot_headers):
-        cw = col_widths[idx + 1]
-        c.rect(curr_x, acad_top - top8_h, cw, top8_h)
-        c.saveState()
-        c.translate(curr_x + cw / 2 + 3, acad_top - top8_h + 4)
-        c.rotate(90)
-        c.setFont("Helvetica-Bold", fsz)
-        c.drawString(0, 0, htext)
-        c.restoreState()
-
-        c.rect(curr_x, acad_top - hdr_total_h, cw, pct_row_h)
-        if pct_txt:
-            c.setFont("Helvetica-Bold", 8)
-            c.drawCentredString(curr_x + cw / 2, acad_top - hdr_total_h + 3, pct_txt)
-        curr_x += cw
-
-    for r in range(num_subj_rows):
-        ry = acad_top - hdr_total_h - (r + 1) * subj_row_h
-        cx = margin_x
-        for cw in col_widths:
-            c.rect(cx, ry, cw, subj_row_h)
-            cx += cw
-
-    sb_row_h = hdr_unit_h
-    sb_lbl_w = 105
-    sb_val_w = sidebar_w - sb_lbl_w
-
-    sb_top_items = ["Max Score:", "Obtained Score:", "Grand Average:"]
-    for idx, slbl in enumerate(sb_top_items):
-        ry = acad_top - (idx + 1) * sb_row_h
-        c.rect(sidebar_x, ry, sb_lbl_w, sb_row_h)
-        c.rect(sidebar_x + sb_lbl_w, ry, sb_val_w, sb_row_h)
-        c.setFont("Helvetica-Bold", 9.5)
-        c.drawString(sidebar_x + 4, ry + 2, slbl)
-
-    box4_y = acad_top - 7 * sb_row_h
-    box4_h = 4 * sb_row_h
-    c.rect(sidebar_x, box4_y, sb_lbl_w, box4_h)
-    c.rect(sidebar_x + sb_lbl_w, box4_y, sb_val_w, box4_h)
-
-    pos_y = acad_top - 8 * sb_row_h
-    c.rect(sidebar_x, pos_y, sb_lbl_w, sb_row_h)
-    c.rect(sidebar_x + sb_lbl_w, pos_y, sb_val_w, sb_row_h)
-    c.setFont("Helvetica-Bold", 9.5)
-    c.drawString(sidebar_x + 4, pos_y + 2, "Position:")
-
-    tc_hdr_y = acad_top - 9 * sb_row_h
-    c.rect(sidebar_x, tc_hdr_y, sidebar_w, sb_row_h)
-    c.setFont("Helvetica-Bold", 10.5)
-    c.drawCentredString(sidebar_x + sidebar_w / 2, tc_hdr_y + 1.8, "Teacher's Comment")
-
-    for r in range(num_subj_rows):
-        ry = tc_hdr_y - (r + 1) * subj_row_h
-        c.line(sidebar_x, ry, sidebar_x + sidebar_w, ry)
-
-    set_med()
-    c.line(margin_x, acad_bottom, margin_x + content_w, acad_bottom)
-
-    # 4. BEHAVIOUR, SKILLS & RATING KEY SECTION
-    bs_top = acad_bottom
-    bs_row_h = 13.5
-    bs_rows_count = 9
-    bs_h = bs_rows_count * bs_row_h + 14
-
-    set_thin()
-    beh_x = margin_x
-    beh_w_lbl = 108
-    beh_w_r1 = 18
-    beh_w_r2 = 18
-    beh_traits = [
-        "Puntuality ", "Attendance in class", "Neatness", "Politeness",
-        "Honesty", "Attentiveness", "Obedience", "Self Control",
-    ]
-
-    c.rect(beh_x, bs_top - bs_row_h, beh_w_lbl, bs_row_h)
-    c.rect(beh_x + beh_w_lbl, bs_top - bs_row_h, beh_w_r1, bs_row_h)
-    c.rect(beh_x + beh_w_lbl + beh_w_r1, bs_top - bs_row_h, beh_w_r2, bs_row_h)
-    c.setFont("Helvetica", 10)
-    c.drawString(beh_x + 4, bs_top - bs_row_h + 3.5, "Behaviour (A)")
-
-    for idx, trait in enumerate(beh_traits):
-        ry = bs_top - (idx + 2) * bs_row_h
-        c.rect(beh_x, ry, beh_w_lbl, bs_row_h)
-        c.rect(beh_x + beh_w_lbl, ry, beh_w_r1, bs_row_h)
-        c.rect(beh_x + beh_w_lbl + beh_w_r1, ry, beh_w_r2, bs_row_h)
-        c.setFont("Helvetica", 10)
-        c.drawString(beh_x + 4, ry + 3.5, trait)
-
-    sk_x = beh_x + beh_w_lbl + beh_w_r1 + beh_w_r2 + 8
-    sk_w_lbl = 96
-    sk_w_r1 = 22
-    sk_traits = ["Handwriting", "Musical Skill ", "Craft", "Games", "Fluency"]
-
-    c.rect(sk_x, bs_top - bs_row_h, sk_w_lbl, bs_row_h)
-    c.rect(sk_x + sk_w_lbl, bs_top - bs_row_h, sk_w_r1, bs_row_h)
-    c.setFont("Helvetica", 10)
-    c.drawString(sk_x + 4, bs_top - bs_row_h + 3.5, "SKILLS (B)")
-
-    for idx, trait in enumerate(sk_traits):
-        ry = bs_top - (idx + 2) * bs_row_h
-        c.rect(sk_x, ry, sk_w_lbl, bs_row_h)
-        c.rect(sk_x + sk_w_lbl, ry, sk_w_r1, bs_row_h)
-        c.setFont("Helvetica", 10)
-        c.drawString(sk_x + 4, ry + 3.5, trait)
-
-    rk_x = sk_x + sk_w_lbl + sk_w_r1 + 8
-    rk_w = (margin_x + content_w) - rk_x - 4
-    rk_box_h = 66
-    rk_box_y = bs_top - rk_box_h - 2
-
-    c.rect(rk_x, rk_box_y, rk_w, rk_box_h)
-    key_lines = [
-        ("Key for Rating of A & B", True),
-        ("5. Maintains an excellent degree of observable traits", False),
-        ("4. Maintains a high level of Observable trait", False),
-        ("3. Acceptable level of observable trait", False),
-        ("2. Shows minimum trait for observable trait", False),
-        ("1. Has no regard for observable trait", False),
-    ]
-    for idx, (ktxt, is_b) in enumerate(key_lines):
-        ky = bs_top - 11 - idx * 10.2
-        c.setFont("Helvetica-Bold" if is_b else "Helvetica", 8.5)
-        c.drawString(rk_x + 4, ky, ktxt)
-
-    et_title_y = rk_box_y - 12
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(rk_x, et_title_y, "Consider Extra Tutoring in:")
-
-    for idx in range(6):
-        ly = et_title_y - 9.5 - idx * 9.5
-        c.line(rk_x, ly, rk_x + rk_w, ly)
-
-    # 5. FOOTER REMARKS & SIGNATURES SECTION
-    footer_top = bottom_y + 72
-    footer_row_h = 18.0
-
-    footer_rows = [
-        ("Position of Responsibility", None, False),
-        ("House Master/Mistress' Report", None, True),
-        ("Form Master's Comment", rl_colors.HexColor("#D8D8D8"), True),
-        ("Principa's Comment", rl_colors.HexColor("#BFBFBF"), True),
-    ]
-
-    lbl_col_w = 165
-    colon_col_w = 12
-    sig_box_w = 135
-
-    for idx, (flbl, bg_color, has_sig) in enumerate(footer_rows):
-        ry = footer_top - (idx + 1) * footer_row_h
-        if bg_color is not None:
-            c.setFillColor(bg_color)
-            c.rect(margin_x, ry, content_w, footer_row_h, fill=1, stroke=0)
-
-        c.setFillColor(rl_colors.black)
-        c.setFont("Helvetica", 11)
-        c.drawString(margin_x + 5, ry + 5, flbl)
-        c.drawCentredString(margin_x + lbl_col_w + colon_col_w / 2, ry + 5, ":")
-
-        set_thin()
-        c.line(margin_x + lbl_col_w + colon_col_w + 4, ry + 3, margin_x + content_w - sig_box_w - 8, ry + 3)
-
-        if has_sig:
-            sig_x = margin_x + content_w - sig_box_w
-            c.rect(sig_x, ry + 1.5, sig_box_w - 4, footer_row_h - 3)
-            c.setFont("Helvetica", 7.5)
-            c.setFillColor(rl_colors.darkgrey)
-            c.drawString(sig_x + 4, ry + 5, "Sign / Date:")
-            c.setFillColor(rl_colors.black)
-
-    set_med()
-    c.rect(margin_x, bottom_y, content_w, content_h)
-
-    c.showPage()
-    c.save()
-    return output_path
-
-def build_result_template_pdf_bytes():
-    """Returns bytes of the 1-page portrait A4 result template PDF without leaving temp files."""
-    tmp_path = os.path.join(BASE_DIR, "_tmp_result_template.pdf")
-    generate_result_template_pdf(tmp_path)
-    with open(tmp_path, "rb") as f:
-        data = f.read()
-    try:
-        os.remove(tmp_path)
-    except Exception:
-        pass
-    return data
-
+# ==============================================================================
+# UPDATED ResultPDF: EXACT TEMPLATE LAYOUT + LOGO + STAMP + SIGNATURE (SINGLE / BLAST / BULK)
+# ==============================================================================
 class ResultPDF(FPDF):
+    def __init__(self, orientation='P', unit='mm', format='A4'):
+        super().__init__(orientation=orientation, unit=unit, format=format)
+        self.set_margins(8, 6, 8)
+        self.set_auto_page_break(auto=False, margin=6)
+        self.is_test = False
+        self._curr_student_name = ""
+        self._curr_adm = ""
+        self._curr_class = ""
+        self._curr_term = ""
+        self._curr_summary = {}
+
+    def _set_thin(self):
+        self.set_line_width(0.18)
+        self.set_draw_color(0, 0, 0)
+
+    def _set_med(self):
+        self.set_line_width(0.55)
+        self.set_draw_color(0, 0, 0)
+
+    def _draw_outer_frame(self):
+        self._set_med()
+        self.rect(8, 6, 194, 285)
+        self._set_thin()
+
+    def _draw_logo_box(self, x, y, w, h):
+        self._set_thin()
+        self.set_fill_color(255, 255, 255)
+        self.rect(x, y, w, h, 'DF')
+        if 'LOGO_PATH' in globals() and LOGO_PATH and os.path.exists(LOGO_PATH):
+            try:
+                self.image(LOGO_PATH, x + 0.8, y + 0.8, w - 1.6, h - 1.6)
+            except Exception:
+                self.set_font('Arial', 'B', 7)
+                self.set_text_color(120, 120, 120)
+                self.set_xy(x, y + h / 2 - 2)
+                self.cell(w, 4, "LOGO", 0, 0, 'C')
+        else:
+            self.set_font('Arial', 'B', 7)
+            self.set_text_color(120, 120, 120)
+            self.set_xy(x, y + h / 2 - 2)
+            self.cell(w, 4, "LOGO", 0, 0, 'C')
+
     def header(self):
-        if 'LOGO_PATH' in globals() and os.path.exists(LOGO_PATH):
-            self.image(LOGO_PATH, 12, 8, 18)
+        self.set_fill_color(255, 255, 255)
+        self.rect(0, 0, 210, 297, 'F')
+        self._draw_outer_frame()
 
-        self.set_y(10)
-        self.set_font('Arial', 'B', 16)
-        self.set_text_color(30, 58, 138)
-        self.cell(0, 6, 'RUBY SPRINGFIELD COLLEGE', 0, 1, 'C')
-        
-        self.set_font('Arial', 'I', 10)
-        self.set_text_color(100, 116, 139)
-        self.cell(0, 4, 'Motto: A Citadel of Supreme Excellence', 0, 1, 'C')
-        
-        self.set_font('Arial', 'B', 9)
-        self.set_text_color(71, 85, 105)
-        self.cell(0, 4, 'Maiduguri, Borno State, Nigeria', 0, 1, 'C')
+        # 1. HEADER SECTION (Inside top of outer border box)
+        # Square school logo box on far left + "RUbY" to its right + "SPRINGFIELD COLLEGE"
+        self._draw_logo_box(10.5, 8.0, 19.5, 19.5)
 
-        curr_date = datetime.now().strftime("%d %B, %Y")
-        self.set_font('Arial', 'I', 8)
-        self.set_text_color(148, 163, 184)
-        self.cell(188, 3, f'Generated on: {curr_date}', 0, 1, 'R')
+        self.set_xy(31.5, 11.5)
+        self.set_font('Times', 'B', 22)
+        self.set_text_color(10, 25, 47)
+        self.cell(28, 9, "RUbY", 0, 0, 'L')
 
-        self.set_draw_color(30, 58, 138)
-        self.set_line_width(0.6)
-        self.line(10, 28, 200, 28)
+        self.set_xy(60, 8.5)
+        self.set_font('Times', 'B', 15.5)
+        self.set_text_color(0, 0, 0)
+        self.cell(138, 6.0, "SPRINGFIELD COLLEGE", 0, 1, 'C')
 
-        self.set_y(30)
-        self.set_font('Arial', 'B', 11)
-        self.set_text_color(30, 58, 138)
-        title = "CONTINUOUS ASSESSMENT RECORD" if hasattr(self, 'is_test') and self.is_test else "TERMLY ACADEMIC PERFORMANCE REPORT"
-        self.cell(0, 6, title, 0, 1, 'C')
-        self.ln(2)
+        self.set_xy(60, 14.5)
+        self.set_font('Times', '', 9.0)
+        self.set_text_color(200, 0, 0)
+        self.cell(138, 4.2, "(Motto: A Citedel of Supreme Execellence)", 0, 1, 'C')
+
+        self.set_xy(31.5, 21.8)
+        self.set_font('Arial', '', 9.5)
+        self.set_text_color(0, 0, 0)
+        self.cell(166.5, 4.5, "Oppsite Polo Field , Old GRA, Maiduguri, Borno State, 08131032577", 0, 1, 'C')
+
+        # Thin horizontal divider line separating header from student biodata section
+        self._set_thin()
+        self.line(8, 29.5, 202, 29.5)
+        self.set_y(30.5)
 
     def footer(self):
-        self.set_y(-12)
-        self.set_font('Arial', 'I', 8)
-        self.set_text_color(148, 163, 184)
+        self.set_y(-5.5)
+        self.set_font('Arial', 'I', 7.2)
+        self.set_text_color(0, 0, 0)
         footer_note = "Copyright @2026 Ruby Springfield College (A Citadel of Supreme Excellence) Powered by SumiLogics(NJA)"
-        self.cell(150, 10, footer_note, 0, 0, 'L')
-        self.cell(40, 10, f'Page {self.page_no()}', 0, 0, 'R')
+        self.cell(154, 4, footer_note, 0, 0, 'L')
+        self.cell(40, 4, f'Page {self.page_no()}', 0, 0, 'R')
+        self._draw_outer_frame()
 
     def student_info_box(self, student_name, adm, s_class, term, summary):
-        self.set_fill_color(248, 250, 252)
-        self.set_draw_color(203, 213, 225)
-        self.rect(10, 38, 190, 24, 'DF')
-        
-        self.set_xy(12, 40)
-        self.set_font('Arial', 'B', 9.5)
-        self.set_text_color(30, 58, 138)
-        self.cell(35, 6, 'STUDENT NAME:', 0, 0)
-        self.set_font('Arial', 'B', 9.5)
-        self.set_text_color(15, 23, 42)
-        self.cell(75, 6, f"{student_name.upper()}", 0, 0)
-        
-        self.set_font('Arial', 'B', 9.5)
-        self.set_text_color(30, 58, 138)
-        self.cell(25, 6, 'CLASS:', 0, 0)
-        self.set_font('Arial', '', 9.5)
-        self.set_text_color(15, 23, 42)
-        self.cell(55, 6, f"{s_class}", 0, 1)
-        
-        clean_adm = str(adm).split('.')[0].strip()
-        
-        self.set_xy(12, 46)
-        self.set_font('Arial', 'B', 9.5)
-        self.set_text_color(30, 58, 138)
-        self.cell(35, 6, 'ADM NO:', 0, 0)
-        self.set_font('Arial', '', 9.5)
-        self.set_text_color(15, 23, 42)
-        self.cell(75, 6, f"{clean_adm}", 0, 0)
-        
-        self.set_font('Arial', 'B', 9.5)
-        self.set_text_color(30, 58, 138)
-        self.cell(25, 6, 'TERM:', 0, 0)
-        self.set_font('Arial', '', 9.5)
-        self.set_text_color(15, 23, 42)
-        self.cell(55, 6, f"{term}", 0, 1)
+        self._curr_student_name = student_name
+        self._curr_adm = adm
+        self._curr_class = s_class
+        self._curr_term = term
+        self._curr_summary = summary or {}
 
-        if summary.get('avg') not in ["N/A", 0, "0", None]:
-            clean_pos = str(summary.get('pos', '')).split('.')[0]
-            
-            self.set_xy(12, 53)
-            self.set_font('Arial', 'B', 8.5)
-            self.set_text_color(30, 58, 138)
-            
-            obtained = str(summary.get('obtained', 0)).split('.')[0]
-            tot_possible = str(summary.get('max_possible', 1000))
-            
-            self.cell(65, 6, f"TOTAL: {obtained} / {tot_possible}", 0, 0)
-            self.cell(55, 6, f"AVERAGE: {summary.get('avg', 0)}%", 0, 0)
-            self.cell(50, 6, f"POSITION: {clean_pos}", 0, 1)
+        self._set_thin()
+        start_y = self.get_y()
+        clean_adm = str(adm).split('.')[0].strip() if adm not in [None, '', 'N/A'] else ''
 
-        self.set_y(66)
+        age_val = str(self._curr_summary.get('age', '')).split('.')[0].strip() if self._curr_summary.get('age') not in [None, '', 'N/A'] else ''
+        state_val = str(self._curr_summary.get('state', '')).strip() if self._curr_summary.get('state') not in [None, '', 'N/A'] else ''
+        lga_val = str(self._curr_summary.get('lga', '')).strip() if self._curr_summary.get('lga') not in [None, '', 'N/A'] else ''
+        subs_offered = str(self._curr_summary.get('subs_offered', self._curr_summary.get('subs_reg', 0))) if not self.is_test else "0"
+        subs_passed = str(self._curr_summary.get('subs_passed', 0)) if not self.is_test else "0"
+        next_term_val = str(self._curr_summary.get('next_term_begins', '')).strip().upper() if not self.is_test else ""
 
-    def draw_scores_table(self, subject_data, s_class):
-        f_size = 9.0
-        row_h = 5.5
-        
-        self.set_fill_color(30, 58, 138)
-        self.set_text_color(255, 255, 255)
-        self.set_font('Arial', 'B', f_size)
-        
-        w = [52, 16, 16, 16, 16, 20, 18, 18, 20, 18]
-        headers = ['SUBJECT', 'CA1', 'CA2', 'CA3', 'CA4', 'TOTAL CA', 'EXAM', 'TOTAL', 'REMARK', 'GRADE']
-        
-        for i in range(len(headers)):
-            self.cell(w[i], row_h + 1, headers[i], 1, 0, 'C', 1)
-        self.ln()
-        
-        self.set_font('Arial', '', f_size)
-        self.set_text_color(30, 41, 59)
-        
-        fill_toggle = False
-        for sub, scores in subject_data.items():
-            total_val = scores.get('Total', 0)
-            if total_val > 0:
-                self.set_fill_color(248, 250, 252) if fill_toggle else self.set_fill_color(255, 255, 255)
-                
-                self.cell(w[0], row_h, f" {sub}", 1, 0, 'L', 1)
-                
-                c1_val = str(scores.get('CA1', '')).split('.')[0] if scores.get('CA1', '') != '' else ''
-                c2_val = str(scores.get('CA2', '')).split('.')[0] if scores.get('CA2', '') != '' else ''
-                c3_val = str(scores.get('CA3', '')).split('.')[0] if scores.get('CA3', '') != '' else ''
-                c4_val = str(scores.get('CA4', '')).split('.')[0] if scores.get('CA4', '') != '' else ''
-                
-                ca_val = str(scores.get('CA', '')).split('.')[0]
-                ex_val = str(scores.get('Exam', '')).split('.')[0]
-                tot_str = str(total_val).split('.')[0]
-                
-                self.cell(w[1], row_h, c1_val, 1, 0, 'C', 1)
-                self.cell(w[2], row_h, c2_val, 1, 0, 'C', 1)
-                self.cell(w[3], row_h, c3_val, 1, 0, 'C', 1)
-                self.cell(w[4], row_h, c4_val, 1, 0, 'C', 1)
-                
-                self.cell(w[5], row_h, ca_val, 1, 0, 'C', 1)
-                self.cell(w[6], row_h, ex_val, 1, 0, 'C', 1)
-                
-                self.set_font('Arial', 'B', f_size)
-                self.cell(w[7], row_h, tot_str, 1, 0, 'C', 1)
-                self.set_font('Arial', '', f_size)
-                
-                t = total_val
-                if t >= 75: g, r = "A1", "EXCELLENT"
-                elif t >= 70: g, r = "B2", "V-GOOD"
-                elif t >= 65: g, r = "B3", "GOOD"
-                elif t >= 60: g, r = "C4", "CREDIT"
-                elif t >= 55: g, r = "C5", "CREDIT"
-                elif t >= 50: g, r = "C6", "CREDIT"
-                elif t >= 45: g, r = "D7", "PASS"
-                elif t >= 40: g, r = "E8", "PASS"
-                else: g, r = "F9", "FAIL"
-                
-                self.cell(w[8], row_h, r, 1, 0, 'C', 1)
-                self.set_font('Arial', 'B', f_size)
-                self.cell(w[9], row_h, g, 1, 1, 'C', 1)
-                self.set_font('Arial', '', f_size)
-                
-                fill_toggle = not fill_toggle
-        self.ln(4)
+        remarks_val = ""
+        if not self.is_test and self._curr_summary.get('avg') not in ["N/A", 0, "0", None]:
+            grade_code, remark_label, _ = get_master_remarks(float(self._curr_summary.get('avg', 0) or 0))
+            remarks_val = f"{grade_code} ({remark_label})"
+
+        # 2. STUDENT BIODATA SECTION (Two-column layout)
+        left_items = [
+            ("Name of student:", str(student_name).upper() if student_name else "", True),
+            ("Age:", age_val, False),
+            ("State of Origin:", state_val, False),
+            ("Local Gov't Area:", lga_val, False),
+            ("Student ID", clean_adm, False),
+            ("No. Subject Offered", subs_offered, True),
+            ("No. Subject Passed", subs_passed, True),
+        ]
+
+        row_step = 4.5
+        for idx, (lbl, val, is_bold) in enumerate(left_items):
+            ry = start_y + idx * row_step
+            self.set_xy(10, ry)
+            self.set_font('Arial', 'B', 8.8)
+            self.set_text_color(0, 0, 0)
+            self.cell(35, row_step, lbl, 0, 0, 'L')
+
+            self.set_font('Arial', 'B' if is_bold else '', 8.8)
+            self.cell(76, row_step, f" {val}", 0, 0, 'L')
+            self._set_thin()
+            self.line(45, ry + row_step - 0.6, 121, ry + row_step - 0.6)
+
+        right_items = [
+            ("Term:", str(term) if term and str(term).upper() != "N/A" else ""),
+            ("Class:", str(s_class) if s_class else ""),
+            ("Next Term Begins:", next_term_val),
+            ("Remarks:", remarks_val),
+        ]
+
+        for idx, (lbl, val) in enumerate(right_items):
+            ry = start_y + idx * row_step
+            self.set_xy(126, ry)
+            self.set_font('Arial', 'B', 8.8)
+            self.set_text_color(0, 0, 0)
+            self.cell(34, row_step, lbl, 0, 0, 'L')
+
+            self.set_font('Arial', 'B' if idx in [0, 1] else '', 8.8)
+            self.cell(40, row_step, f" {val}", 0, 0, 'L')
+            self._set_thin()
+            self.line(160, ry + row_step - 0.6, 200, ry + row_step - 0.6)
+
+        # Center banner placeholder for "TERMINAL REPORT SHEET" above medium bottom border
+        banner_w = 78
+        banner_h = 5.2
+        banner_x = 105 - banner_w / 2
+        banner_y = start_y + 7 * row_step + 0.5
+        self._set_thin()
+        self.set_fill_color(242, 244, 248)
+        self.rect(banner_x, banner_y, banner_w, banner_h, 'DF')
+        self.set_xy(banner_x, banner_y)
+        self.set_font('Arial', 'B', 8.5)
+        self.set_text_color(0, 0, 0)
+        self.cell(banner_w, banner_h, "TERMINAL REPORT SHEET", 0, 0, 'C')
+
+        bio_bottom = banner_y + banner_h + 1.5
+        self._set_med()
+        self.line(8, bio_bottom, 202, bio_bottom)
+        self._set_thin()
+        self.set_y(bio_bottom + 1.2)
+
+    def draw_scores_table(self, subject_data, s_class, summary=None):
+        self._set_thin()
+        summary = summary or self._curr_summary or {}
+        top_y = self.get_y()
+
+        # 3. ACADEMIC SCORES TABLE & SUMMARY SIDEBAR
+        # Left Side (Columns A to J): 9 header rows + 24 subject rows
+        # widths sum = 118 mm (x: 10 -> 128), Right Sidebar (x: 128 -> 200, width = 72 mm)
+        col_w = [42.0, 7.6, 7.6, 7.6, 7.6, 10.0, 7.6, 8.5, 9.5, 10.0]
+        hdr_rows = 9
+        unit_h = 3.1
+        hdr_h = hdr_rows * unit_h          # 27.9 mm (8 rows = 24.8 mm, 9th row = 3.1 mm)
+        top8_h = 8 * unit_h
+        pct_h = unit_h
+        num_rows = 24
+        row_h = 4.35                        # 24 * 4.35 = 104.4 mm
+        table_bottom = top_y + hdr_h + num_rows * row_h
+
+        # Col 1: SUBJECT across all 9 header rows
+        self.rect(10, top_y, col_w[0], hdr_h)
+        self.set_xy(10, top_y + hdr_h / 2 - 2.2)
+        self.set_font('Arial', 'B', 9.5)
+        self.set_text_color(0, 0, 0)
+        self.cell(col_w[0], 4.4, "SUBJECT", 0, 0, 'C')
+
+        cols_meta = [
+            ("1st Test", "10%", 7.2),
+            ("2nd Test", "10%", 7.2),
+            ("3rd Test", "10%", 7.2),
+            ("Other Test", "10%", 7.2),
+            ("Total Test Summary", "40%", 6.5),
+            ("Exam", "60%", 7.2),
+            ("Total", "100%", 7.2),
+            ("Position", "", 6.8),
+            ("Grade", "", 7.2),
+        ]
+
+        curr_x = 10 + col_w[0]
+        for idx, (h_lbl, pct_lbl, f_sz) in enumerate(cols_meta):
+            cw = col_w[idx + 1]
+            self.rect(curr_x, top_y, cw, top8_h)
+            # Rotated 90-degree vertical text in top 8 rows
+            self.set_font('Arial', 'B', f_sz)
+            self.set_text_color(0, 0, 0)
+            self.saveState()
+            # In FPDF coords (y downward), rotate(90) around (px, py) draws upward along y
+            px = curr_x + cw / 2 + 1.0
+            py = top_y + top8_h - 1.5
+            # Translate in FPDF user space:
+            self._out(f"q 0 -1 1 0 {px * self.k:.2f} {(self.h - py) * self.k:.2f} cm")
+            self.text(0, 0, h_lbl)
+            self._out("Q")
+            self.restoreState()
+
+            # 9th header row (percentage weight)
+            self.rect(curr_x, top_y + top8_h, cw, pct_h)
+            if pct_lbl:
+                self.set_xy(curr_x, top_y + top8_h + 0.2)
+                self.set_font('Arial', 'B', 6.5)
+                self.cell(cw, pct_h - 0.4, pct_lbl, 0, 0, 'C')
+
+            curr_x += cw
+
+        # Filter active subjects (preserving original logic)
+        active_entries = []
+        for sub, scores in (subject_data or {}).items():
+            tot_val = scores.get('Total', 0)
+            if tot_val > 0:
+                active_entries.append((sub, scores))
+
+        # 24 blank ruled subject rows with thin borders on every cell
+        for r_idx in range(num_rows):
+            ry = top_y + hdr_h + r_idx * row_h
+            cx = 10
+            has_data = r_idx < len(active_entries)
+            sub_name, sc_dict = active_entries[r_idx] if has_data else ("", {})
+
+            for c_idx, cw in enumerate(col_w):
+                self.rect(cx, ry, cw, row_h)
+                if has_data:
+                    self.set_xy(cx, ry + 0.3)
+                    if c_idx == 0:
+                        self.set_font('Arial', 'B', 7.5)
+                        self.cell(cw, row_h - 0.6, f" {sub_name[:28]}", 0, 0, 'L')
+                    elif c_idx in [1, 2, 3, 4]:
+                        key_map = {1: 'T1', 2: 'T2', 3: 'T3', 4: 'T4'}
+                        v = sc_dict.get(key_map[c_idx], '')
+                        v_s = str(v).split('.')[0] if v not in [None, '', 0, 0.0, '0'] else ''
+                        self.set_font('Arial', '', 7.2)
+                        self.cell(cw, row_h - 0.6, v_s, 0, 0, 'C')
+                    elif c_idx == 5:
+                        v_s = str(sc_dict.get('CA', '')).split('.')[0]
+                        self.set_font('Arial', '', 7.2)
+                        self.cell(cw, row_h - 0.6, v_s, 0, 0, 'C')
+                    elif c_idx == 6:
+                        v_s = str(sc_dict.get('Exam', '')).split('.')[0]
+                        self.set_font('Arial', '', 7.2)
+                        self.cell(cw, row_h - 0.6, v_s, 0, 0, 'C')
+                    elif c_idx == 7:
+                        t_num = float(sc_dict.get('Total', 0) or 0)
+                        v_s = str(int(t_num)) if t_num.is_integer() else str(t_num)
+                        self.set_font('Arial', 'B', 7.5)
+                        self.cell(cw, row_h - 0.6, v_s, 0, 0, 'C')
+                    elif c_idx == 8:
+                        p_s = str(sc_dict.get('Pos', '')).split('.')[0] if sc_dict.get('Pos', '') not in [None, '', 'nan', '-', 'N/A'] else ''
+                        self.set_font('Arial', '', 7.2)
+                        self.cell(cw, row_h - 0.6, p_s, 0, 0, 'C')
+                    elif c_idx == 9:
+                        t_num = float(sc_dict.get('Total', 0) or 0)
+                        if t_num >= 75: g = "A1"
+                        elif t_num >= 70: g = "B2"
+                        elif t_num >= 65: g = "B3"
+                        elif t_num >= 60: g = "C4"
+                        elif t_num >= 55: g = "C5"
+                        elif t_num >= 50: g = "C6"
+                        elif t_num >= 45: g = "D7"
+                        elif t_num >= 40: g = "E8"
+                        else: g = "F9"
+                        self.set_font('Arial', 'B', 7.5)
+                        self.cell(cw, row_h - 0.6, g, 0, 0, 'C')
+                cx += cw
+
+        # Right Side (Columns K to N): x = 128, width = 72
+        sb_x = 128.0
+        sb_w = 72.0
+        sb_lbl_w = 34.0
+        sb_val_w = sb_w - sb_lbl_w  # 38.0
+
+        has_summary = summary.get('avg') not in ["N/A", 0, "0", None]
+        max_sc_txt = str(summary.get('max_possible', '')) if has_summary else ""
+        obt_sc_txt = str(summary.get('obtained', '')).split('.')[0] if has_summary else ""
+        avg_sc_txt = f"{summary.get('avg', '')}%" if has_summary else ""
+        pos_sc_txt = str(summary.get('pos', '')).split('.')[0] if (has_summary and summary.get('pos') not in [None, '', 'N/A', 'nan']) else ""
+        _, _, t_comment_txt = get_master_remarks(float(summary.get('avg', 0) or 0)) if has_summary else ("", "", "")
+
+        # Rows 1-3: Max Score:, Obtained Score:, Grand Average:
+        top3_lbls = [("Max Score:", max_sc_txt), ("Obtained Score:", obt_sc_txt), ("Grand Average:", avg_sc_txt)]
+        for i, (slbl, sval) in enumerate(top3_lbls):
+            ry = top_y + i * unit_h
+            self.rect(sb_x, ry, sb_lbl_w, unit_h)
+            self.rect(sb_x + sb_lbl_w, ry, sb_val_w, unit_h)
+            self.set_xy(sb_x + 0.5, ry + 0.2)
+            self.set_font('Arial', 'B', 7.5)
+            self.cell(sb_lbl_w - 1, unit_h - 0.4, slbl, 0, 0, 'L')
+            self.set_xy(sb_x + sb_lbl_w, ry + 0.2)
+            self.set_font('Arial', 'B', 7.5)
+            self.cell(sb_val_w, unit_h - 0.4, sval, 0, 0, 'C')
+
+        # Rows 4-7: Bordered rectangular box (4 rows high) on left side of sidebar
+        box4_y = top_y + 3 * unit_h
+        box4_h = 4 * unit_h
+        self.rect(sb_x, box4_y, sb_lbl_w, box4_h)
+        self.rect(sb_x + sb_lbl_w, box4_y, sb_val_w, box4_h)
+
+        # Row 8: Position: with bordered value box beside it
+        pos_ry = top_y + 7 * unit_h
+        self.rect(sb_x, pos_ry, sb_lbl_w, unit_h)
+        self.rect(sb_x + sb_lbl_w, pos_ry, sb_val_w, unit_h)
+        self.set_xy(sb_x + 0.5, pos_ry + 0.2)
+        self.set_font('Arial', 'B', 7.5)
+        self.cell(sb_lbl_w - 1, unit_h - 0.4, "Position:", 0, 0, 'L')
+        self.set_xy(sb_x + sb_lbl_w, pos_ry + 0.2)
+        self.set_font('Arial', 'B', 7.5)
+        self.cell(sb_val_w, unit_h - 0.4, pos_sc_txt, 0, 0, 'C')
+
+        # Row 9: Full-width sidebar header cell centered in bold: "Teacher's Comment"
+        tc_ry = top_y + 8 * unit_h
+        self.rect(sb_x, tc_ry, sb_w, unit_h)
+        self.set_xy(sb_x, tc_ry + 0.2)
+        self.set_font('Arial', 'B', 8.2)
+        self.cell(sb_w, unit_h - 0.4, "Teacher's Comment", 0, 0, 'C')
+
+        # Below Row 9: 24 blank horizontal ruled lines matching the 24 subject rows on left
+        # (only top and bottom thin borders per row, no vertical inner dividers)
+        comment_lines = []
+        if t_comment_txt:
+            words = t_comment_txt.split()
+            line_buf = ""
+            for w in words:
+                test_buf = f"{line_buf} {w}".strip()
+                if len(test_buf) <= 38:
+                    line_buf = test_buf
+                else:
+                    comment_lines.append(line_buf)
+                    line_buf = w
+            if line_buf:
+                comment_lines.append(line_buf)
+
+        for r_idx in range(num_rows):
+            ry = top_y + hdr_h + r_idx * row_h
+            self.line(sb_x, ry, sb_x + sb_w, ry)
+            self.line(sb_x, ry + row_h, sb_x + sb_w, ry + row_h)
+            if r_idx < len(comment_lines):
+                self.set_xy(sb_x + 1.0, ry + 0.4)
+                self.set_font('Arial', 'I', 7.2)
+                self.cell(sb_w - 2.0, row_h - 0.8, comment_lines[r_idx], 0, 0, 'L')
+
+        # Medium horizontal divider line at bottom of Academic Section
+        self._set_med()
+        self.line(8, table_bottom, 202, table_bottom)
+        self._set_thin()
+        self.set_y(table_bottom + 1.2)
 
     def draw_footer_sections(self, beh, sk, comm, summary, s_class, term):
-        self.set_font('Arial', 'B', 9)
-        self.set_text_color(30, 58, 138)
-        self.set_fill_color(241, 245, 249)
-        
+        self._set_thin()
+        summary = summary or self._curr_summary or {}
+        bs_top = self.get_y()
+
+        # 4. BEHAVIOUR, SKILLS & RATING KEY SECTION
+        b_row_h = 3.7
+        # Left Block: "Behaviour (A)" Table (label + 2 narrow rating columns)
+        beh_x = 10.0
+        beh_w_lbl = 36.0
+        beh_w_r = 6.0
+        beh_traits = [
+            "Puntuality ",
+            "Attendance in class",
+            "Neatness",
+            "Politeness",
+            "Honesty",
+            "Attentiveness",
+            "Obedience",
+            "Self Control",
+        ]
+
+        beh_dict_lower = {str(k).strip().lower(): v for k, v in (beh or {}).items()}
+        beh_vals_list = list((beh or {}).values())[1:]
+
+        self.rect(beh_x, bs_top, beh_w_lbl, b_row_h)
+        self.rect(beh_x + beh_w_lbl, bs_top, beh_w_r, b_row_h)
+        self.rect(beh_x + beh_w_lbl + beh_w_r, bs_top, beh_w_r, b_row_h)
+        self.set_xy(beh_x + 0.5, bs_top + 0.3)
+        self.set_font('Arial', '', 7.6)
+        self.cell(beh_w_lbl - 1, b_row_h - 0.6, "Behaviour (A)", 0, 0, 'L')
+
+        for idx, trait in enumerate(beh_traits):
+            ry = bs_top + (idx + 1) * b_row_h
+            self.rect(beh_x, ry, beh_w_lbl, b_row_h)
+            self.rect(beh_x + beh_w_lbl, ry, beh_w_r, b_row_h)
+            self.rect(beh_x + beh_w_lbl + beh_w_r, ry, beh_w_r, b_row_h)
+
+            self.set_xy(beh_x + 0.5, ry + 0.3)
+            self.set_font('Arial', '', 7.4)
+            self.cell(beh_w_lbl - 1, b_row_h - 0.6, trait, 0, 0, 'L')
+
+            raw_v = None
+            for cand in [trait.strip().lower(), trait.strip().lower().replace(" ", "_")]:
+                if cand in beh_dict_lower:
+                    raw_v = beh_dict_lower[cand]
+                    break
+            if raw_v is None and idx < len(beh_vals_list):
+                raw_v = beh_vals_list[idx]
+            v_clean = str(raw_v).split('.')[0].strip() if raw_v not in [None, '', 'nan', 'None'] else ''
+            if v_clean:
+                self.set_xy(beh_x + beh_w_lbl, ry + 0.3)
+                self.cell(beh_w_r, b_row_h - 0.6, v_clean, 0, 0, 'C')
+
+        # Middle Block: "SKILLS (B)" Table (label + 1 narrow rating column)
+        sk_x = 61.0
+        sk_w_lbl = 33.0
+        sk_w_r = 7.0
+        sk_traits = [
+            "Handwriting",
+            "Musical Skill ",
+            "Craft",
+            "Games",
+            "Fluency",
+        ]
+
+        sk_dict_lower = {str(k).strip().lower(): v for k, v in (sk or {}).items()}
+        sk_vals_list = list((sk or {}).values())[1:]
+
+        self.rect(sk_x, bs_top, sk_w_lbl, b_row_h)
+        self.rect(sk_x + sk_w_lbl, bs_top, sk_w_r, b_row_h)
+        self.set_xy(sk_x + 0.5, bs_top + 0.3)
+        self.set_font('Arial', '', 7.6)
+        self.cell(sk_w_lbl - 1, b_row_h - 0.6, "SKILLS (B)", 0, 0, 'L')
+
+        for idx, trait in enumerate(sk_traits):
+            ry = bs_top + (idx + 1) * b_row_h
+            self.rect(sk_x, ry, sk_w_lbl, b_row_h)
+            self.rect(sk_x + sk_w_lbl, ry, sk_w_r, b_row_h)
+
+            self.set_xy(sk_x + 0.5, ry + 0.3)
+            self.set_font('Arial', '', 7.4)
+            self.cell(sk_w_lbl - 1, b_row_h - 0.6, trait, 0, 0, 'L')
+
+            raw_sv = None
+            for cand in [trait.strip().lower(), trait.strip().lower().replace(" ", "_")]:
+                if cand in sk_dict_lower:
+                    raw_sv = sk_dict_lower[cand]
+                    break
+            if raw_sv is None and idx < len(sk_vals_list):
+                raw_sv = sk_vals_list[idx]
+            sv_clean = str(raw_sv).split('.')[0].strip() if raw_sv not in [None, '', 'nan', 'None'] else ''
+            if sv_clean:
+                self.set_xy(sk_x + sk_w_lbl, ry + 0.3)
+                self.cell(sk_w_r, b_row_h - 0.6, sv_clean, 0, 0, 'C')
+
+        # Right Block: Rating Key & Extra Tutoring
+        rk_x = 104.0
+        rk_w = 96.0
+        rk_h = 21.6
+        self.rect(rk_x, bs_top, rk_w, rk_h)
+
+        key_rows = [
+            ("Key for Rating of A & B", True),
+            ("5. Maintains an excellent degree of observable traits", False),
+            ("4. Maintains a high level of Observable trait", False),
+            ("3. Acceptable level of observable trait", False),
+            ("2. Shows minimum trait for observable trait", False),
+            ("1. Has no regard for observable trait", False),
+        ]
+        for idx, (k_txt, is_b) in enumerate(key_rows):
+            ky = bs_top + 0.4 + idx * 3.45
+            self.set_xy(rk_x + 1.0, ky)
+            self.set_font('Arial', 'B' if is_b else '', 6.8)
+            self.cell(rk_w - 2.0, 3.2, k_txt, 0, 0, 'L')
+
+        # Below Rating Key: "Consider Extra Tutoring in:" + 6 blank rows/lines
+        et_y = bs_top + rk_h + 1.0
+        self.set_xy(rk_x, et_y)
+        self.set_font('Arial', 'B', 7.8)
+        self.cell(rk_w, 3.6, "Consider Extra Tutoring in:", 0, 0, 'L')
+
+        extra_subs = summary.get('extra_tutoring', []) if summary.get('avg') not in ["N/A", 0, "0", None] else []
+        for idx in range(6):
+            ly = et_y + 4.0 + idx * 3.1
+            self.line(rk_x, ly + 2.8, rk_x + rk_w, ly + 2.8)
+            if idx < len(extra_subs):
+                self.set_xy(rk_x + 1.0, ly)
+                self.set_font('Arial', '', 6.8)
+                self.cell(rk_w - 2.0, 2.8, str(extra_subs[idx]), 0, 0, 'L')
+
+        # 5. FOOTER REMARKS & SIGNATURES SECTION (4 full-width rows + medium bottom border)
+        footer_top = 263.5
+        f_row_h = 6.2
+        comm = comm or {}
+
+        avg = float(summary.get('avg', 0) or 0) if summary.get('avg') not in ["N/A", 0, "0", None] else 0.0
         is_ss = "SS" in str(s_class).upper() and "JSS" not in str(s_class).upper()
-        
-        self.cell(92, 5, 'BEHAVIOUR / TRAITS', 1, 0, 'C', 1)
-        self.cell(92, 5, 'SKILLS / COMPETENCIES', 1, 1, 'C', 1)
-        self.set_font('Arial', '', 8)
-        self.set_text_color(51, 65, 85)
-        
-        beh_items = list(beh.items())[1:] if beh else []
-        sk_items = list(sk.items())[1:] if sk else []
-        
-        for i in range(max(len(beh_items), len(sk_items), 3)):
-            b_txt = f" {beh_items[i][0]}: {beh_items[i][1]}" if i < len(beh_items) else ""
-            s_txt = f" {sk_items[i][0]}: {sk_items[i][1]}" if i < len(sk_items) else ""
-            self.cell(92, 4.5, str(b_txt), 1, 0, 'L')
-            self.cell(92, 4.5, str(s_txt), 1, 1, 'L')
-            if self.get_y() > 265: break
-            
-        self.ln(3)
-        
-        self.set_font('Arial', 'B', 8.5)
-        self.set_text_color(30, 58, 138)
-        self.cell(0, 4.5, "OFFICIAL REMARKS & SIGNATURES:", 0, 1, 'L')
-        
-        self.set_font('Arial', 'I', 8.5)
-        self.set_text_color(30, 41, 59)
-        
-        avg = summary.get('avg', 0)
-        if is_ss:
+        if summary.get('avg') in ["N/A", 0, "0", None]:
+            p_remark = ""
+        elif is_ss:
             p_remark = "Outstanding performance." if avg >= 75 else "Average performance." if avg >= 50 else "Poor result."
         else:
             p_remark = "An Impressive performance!" if avg >= 75 else "A fair performance." if avg >= 50 else "Sit up."
-            
-        self.multi_cell(0, 4, f"Principal's Comment: {p_remark}")
-        self.ln(1)
 
-        _, _, t_remark = get_master_remarks(avg)
-        self.set_font('Arial', 'B', 8.5)
-        self.set_text_color(30, 58, 138)
-        self.cell(0, 4.5, "MASTER REMARKS:", 0, 1, 'L')
-        self.set_font('Arial', 'I', 8.5)
-        self.set_text_color(30, 41, 59)
-        self.multi_cell(0, 4, f"{t_remark}")
-        self.ln(1)
+        f_rows_spec = [
+            ("Position of Responsibility", str(comm.get('Position', '') if comm.get('Position') not in [None, 'nan'] else ''), None, False),
+            ("House Master/Mistress' Report", str(comm.get('House_Master_Report', '') if comm.get('House_Master_Report') not in [None, 'nan'] else ''), None, True),
+            ("Form Master's Comment", str(comm.get('Form_Master_Comment', '') if comm.get('Form_Master_Comment') not in [None, 'nan'] else ''), (216, 216, 216), True),
+            ("Principa's Comment", p_remark, (191, 191, 191), True),
+        ]
 
-        if comm:
-            for k, v in list(comm.items())[1:]:
-                if pd.notna(v) and str(v).strip() != "":
-                    self.multi_cell(0, 4, f" {k}: {v}")
+        self._set_thin()
+        self.line(8, footer_top, 202, footer_top)
 
-        sig_y = self.get_y() + 1
-        if sig_y > 270: sig_y = 270
-        
-        if os.path.exists(STAMP_PATH):
-            self.image(STAMP_PATH, 15, sig_y, 35)
-        if os.path.exists(SIG_PATH):
-            self.image(SIG_PATH, 20, sig_y + 1, 20)
-            
-        self.set_y(sig_y + 15)
-        self.set_font('Arial', 'B', 9)
-        self.cell(60, 0, '', 'T', 1, 'C')
-        self.cell(60, 4, "Principal's Signature & Stamp", 0, 0, 'C')
-        self.cell(60, 4, "Date: " + datetime.now().strftime("%Y-%m-%d"), 0, 1, 'R')
+        for idx, (flbl, fval, fill_c, has_box) in enumerate(f_rows_spec):
+            ry = footer_top + idx * f_row_h
+            if fill_c is not None:
+                self.set_fill_color(*fill_c)
+                self.rect(8.3, ry, 193.4, f_row_h, 'F')
+
+            self.set_text_color(0, 0, 0)
+            self.set_xy(10.0, ry + 1.0)
+            self.set_font('Arial', '', 8.2)
+            self.cell(52.0, f_row_h - 2.0, flbl, 0, 0, 'L')
+
+            self.set_xy(62.0, ry + 1.0)
+            self.set_font('Arial', 'B', 8.2)
+            self.cell(4.0, f_row_h - 2.0, ":", 0, 0, 'C')
+
+            val_end_x = 152.0 if has_box else 200.0
+            self.set_xy(66.5, ry + 1.0)
+            self.set_font('Arial', 'I' if idx == 3 else '', 8.0)
+            self.cell(val_end_x - 67.0, f_row_h - 2.0, fval, 0, 0, 'L')
+
+            if has_box:
+                self._set_thin()
+                self.rect(154.0, ry + 0.8, 46.0, f_row_h - 1.6)
+                self.set_xy(155.0, ry + 1.2)
+                self.set_font('Arial', '', 6.5)
+                self.cell(44.0, f_row_h - 2.4, "Sign / Date:", 0, 0, 'L')
+
+            if idx < len(f_rows_spec) - 1:
+                self._set_thin()
+                self.line(8.3, ry + f_row_h, 201.7, ry + f_row_h)
+
+        # Render Stamp & Signature cleanly on the report
+        stamp_y = footer_top - 16.5
+        if 'STAMP_PATH' in globals() and STAMP_PATH and os.path.exists(STAMP_PATH):
+            try:
+                self.image(STAMP_PATH, 158.0, stamp_y, 26.0, 14.0)
+            except Exception:
+                pass
+        if 'SIG_PATH' in globals() and SIG_PATH and os.path.exists(SIG_PATH):
+            try:
+                self.image(SIG_PATH, 165.0, stamp_y + 2.0, 14.0, 9.0)
+            except Exception:
+                pass
+
+        # Medium-weight black bottom border line closing the report card
+        self._set_med()
+        self.line(8, footer_top + 4 * f_row_h, 202, footer_top + 4 * f_row_h)
+        self._draw_outer_frame()
 
     def draw_test_table(self, test_results):
-        f_size = 10.5
-        row_h = 7.0
-        
-        self.set_fill_color(30, 58, 138)
-        self.set_text_color(255, 255, 255)
-        self.set_font('Arial', 'B', f_size)
-        
-        w = [60, 26, 26, 26, 26, 26]
-        headers = ['SUBJECT', 'CA1', 'CA2', 'CA3', 'CA4', 'TOTAL CA']
-        
-        for i in range(len(headers)):
-            self.cell(w[i], row_h + 1, headers[i], 1, 0, 'C', 1)
-        self.ln()
-        
-        self.set_font('Arial', '', f_size)
-        self.set_text_color(30, 41, 59)
-        
-        fill_toggle = False
-        for sub, scores in test_results.items():
-            self.set_fill_color(248, 250, 252) if fill_toggle else self.set_fill_color(255, 255, 255)
-            
-            self.cell(w[0], row_h, f" {sub}", 1, 0, 'L', 1)
-            
-            c1 = str(scores.get('CA1', 0)).split('.')[0]
-            c2 = str(scores.get('CA2', 0)).split('.')[0]
-            c3 = str(scores.get('CA3', 0)).split('.')[0]
-            c4 = str(scores.get('CA4', 0)).split('.')[0]
-            tc = str(scores.get('Total_CA', 0)).split('.')[0]
-            
-            self.cell(w[1], row_h, c1, 1, 0, 'C', 1)
-            self.cell(w[2], row_h, c2, 1, 0, 'C', 1)
-            self.cell(w[3], row_h, c3, 1, 0, 'C', 1)
-            self.cell(w[4], row_h, c4, 1, 0, 'C', 1)
-            
-            self.set_font('Arial', 'B', f_size)
-            self.cell(w[5], row_h, tc, 1, 1, 'C', 1)
-            self.set_font('Arial', '', f_size)
-            
-            fill_toggle = not fill_toggle
+        self._set_thin()
+        top_y = self.get_y()
+        col_w = [56.0, 22.0, 22.0, 22.0, 22.0, 28.0]
+        headers = ['SUBJECT', '1st Test', '2nd Test', '3rd Test', 'Other Test', 'Total Test Summary']
+        hdr_h = 6.5
+        row_h = 5.2
+
+        curr_x = 12.0
+        self.set_font('Arial', 'B', 8.2)
+        self.set_text_color(0, 0, 0)
+        for i, h in enumerate(headers):
+            self.rect(curr_x, top_y, col_w[i], hdr_h)
+            self.set_xy(curr_x, top_y + 1.0)
+            self.cell(col_w[i], hdr_h - 2.0, h, 0, 0, 'C')
+            curr_x += col_w[i]
+
+        r_idx = 0
+        for sub, scores in (test_results or {}).items():
+            ry = top_y + hdr_h + r_idx * row_h
+            if ry + row_h > 255:
+                break
+            vals = [
+                f" {sub}",
+                str(scores.get('CA1', 0)).split('.')[0],
+                str(scores.get('CA2', 0)).split('.')[0],
+                str(scores.get('CA3', 0)).split('.')[0],
+                str(scores.get('CA4', 0)).split('.')[0],
+                str(scores.get('Total_CA', 0)).split('.')[0],
+            ]
+            cx = 12.0
+            for c_i, v_str in enumerate(vals):
+                self.rect(cx, ry, col_w[c_i], row_h)
+                self.set_xy(cx, ry + 0.8)
+                self.set_font('Arial', 'B' if c_i in [0, 5] else '', 8.0)
+                self.cell(col_w[c_i], row_h - 1.6, v_str, 0, 0, 'L' if c_i == 0 else 'C')
+                cx += col_w[c_i]
+            r_idx += 1
+
+        # Draw remaining blank rows up to 24 total rows to keep exact template height
+        for extra_i in range(r_idx, 24):
+            ry = top_y + hdr_h + extra_i * row_h
+            if ry + row_h > 258:
+                break
+            cx = 12.0
+            for cw in col_w:
+                self.rect(cx, ry, cw, row_h)
+                cx += cw
+
+        end_y = min(262.0, top_y + hdr_h + 24 * row_h)
+        self._set_med()
+        self.line(8, end_y, 202, end_y)
+        self._set_thin()
+        self.set_y(end_y + 1.2)
+        self.draw_footer_sections({}, {}, {}, {'avg': 0}, self._curr_class, self._curr_term)
+
 
 #--- SIDEBAR ---#
 with st.sidebar:
@@ -1469,12 +1496,21 @@ if page == "🎓 Result Portal":
                                             for j in range(i, -1, -1):
                                                 val = str(r1.iloc[j]).strip()
                                                 if val.lower() != 'nan' and val != '': sub = val; break
+                                            t1_v = clean_score(s_vals.iloc[i-6]) if i >= 6 else 0.0
+                                            t2_v = clean_score(s_vals.iloc[i-5]) if i >= 5 else 0.0
+                                            t3_v = clean_score(s_vals.iloc[i-4]) if i >= 4 else 0.0
+                                            t4_v = clean_score(s_vals.iloc[i-3]) if i >= 3 else 0.0
                                             ca, ex, tot = clean_score(s_vals.iloc[i-2]), clean_score(s_vals.iloc[i-1]), clean_score(s_vals.iloc[i])
-                                            processed_results[sub] = {"CA": ca, "Exam": ex, "Total": tot}
+                                            processed_results[sub] = {
+                                                "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
+                                                "CA": ca, "Exam": ex, "Total": tot
+                                            }
                                             total_sum += tot
 
                             active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
                             active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
+                            subs_passed_count = sum(1 for v in active_subs if v['Total'] >= 40)
+                            extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
                             max_possible = calculate_max_possible_score(selected_class, active_subs_count)
 
@@ -1487,11 +1523,24 @@ if page == "🎓 Result Portal":
 
                             beh, sk, comm = get_row(beh_n), get_row(sk_n), get_row(com_n)
                             
+                            s_age = student.get('Age', student.get('AGE', 'N/A'))
+                            s_state = student.get('State_of_Origin', student.get('State of Origin', student.get('State', student.get('Origin', 'N/A'))))
+                            s_lga = student.get('LGA', student.get('L.G.A', 'N/A'))
+                            next_term_date = student.get('Next_Term_Begins', student.get('Next Term Begins', student.get('Next Term', '7TH SEPTEMBER, 2026')))
+
                             summary = {
                                 'obtained': total_sum, 
                                 'avg': round(total_sum/max(1, active_subs_count), 2), 
                                 'pos': pos_val, 
-                                'max_possible': max_possible
+                                'max_possible': max_possible,
+                                'age': s_age,
+                                'state': s_state,
+                                'lga': s_lga,
+                                'subs_offered': active_subs_count,
+                                'subs_reg': active_subs_count,
+                                'subs_passed': subs_passed_count,
+                                'extra_tutoring': extra_tutoring_subs,
+                                'next_term_begins': next_term_date
                             }
                             
                             st.title(f"👋 Welcome, {student_name}")
@@ -1500,7 +1549,7 @@ if page == "🎓 Result Portal":
                             pdf = ResultPDF()
                             pdf.add_page()
                             pdf.student_info_box(student_name, adm_clean, selected_class, term, summary)
-                            pdf.draw_scores_table(processed_results, selected_class)
+                            pdf.draw_scores_table(processed_results, selected_class, summary)
                             pdf.draw_footer_sections(beh, sk, comm, summary, selected_class, term)
                             
                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
@@ -1746,13 +1795,6 @@ elif page == "🛠️ Staff Management":
 
             with col_pdf:
                 st.markdown("#### 📄 Document Export")
-                st.download_button(
-                    label="🧾 DOWNLOAD BLANK A4 RESULT TEMPLATE PDF",
-                    data=build_result_template_pdf_bytes(),
-                    file_name="Ruby_Springfield_College_Result_Template.pdf",
-                    mime="application/pdf",
-                    use_container_width=True
-                )
                 
                 if st.button("🚀 GENERATE & PACKAGE ALL PDFs", use_container_width=True):
                     target_file = f"Report {bulk_class}.xlsx"
@@ -1801,8 +1843,8 @@ elif page == "🛠️ Staff Management":
                                         """, unsafe_allow_html=True)
 
                                         pdf = ResultPDF()
-                                        pdf.set_margins(left=10, top=10, right=10)
-                                        pdf.set_auto_page_break(auto=True, margin=10)
+                                        pdf.set_margins(left=8, top=6, right=8)
+                                        pdf.set_auto_page_break(auto=False, margin=6)
                                         pdf.add_page()
 
                                         processed_results = {}
@@ -1816,16 +1858,25 @@ elif page == "🛠️ Staff Management":
                                                         subject_name = val
                                                         break
                                                 try:
+                                                    t1_v = float(student_vals.iloc[i-6]) if i >= 6 and pd.notna(student_vals.iloc[i-6]) else 0
+                                                    t2_v = float(student_vals.iloc[i-5]) if i >= 5 and pd.notna(student_vals.iloc[i-5]) else 0
+                                                    t3_v = float(student_vals.iloc[i-4]) if i >= 4 and pd.notna(student_vals.iloc[i-4]) else 0
+                                                    t4_v = float(student_vals.iloc[i-3]) if i >= 3 and pd.notna(student_vals.iloc[i-3]) else 0
                                                     ca = float(student_vals.iloc[i-2]) if pd.notna(student_vals.iloc[i-2]) else 0
                                                     ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
                                                     tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
                                                     if subject_name != "Unknown":
-                                                        processed_results[subject_name] = {"CA": ca, "Exam": ex, "Total": tot}
+                                                        processed_results[subject_name] = {
+                                                            "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
+                                                            "CA": ca, "Exam": ex, "Total": tot
+                                                        }
                                                         total_marks += tot
                                                 except: continue
 
                                         active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
                                         active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
+                                        subs_passed_count = sum(1 for v in active_subs if v['Total'] >= 40)
+                                        extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
                                         max_possible = calculate_max_possible_score(bulk_class, active_subs_count)
 
@@ -1846,10 +1897,28 @@ elif page == "🛠️ Staff Management":
                                         raw_avg = bsheet_data.get('Average', (total_marks/max(1, active_subs_count)))
                                         avg_val = round(float(raw_avg), 2)
 
-                                        summary = {'obtained': total_marks, 'avg': avg_val, 'pos': pos_val, 'max_possible': max_possible}
+                                        s_age = data_tab_info.get('Age', data_tab_info.get('AGE', 'N/A'))
+                                        s_state = data_tab_info.get('State_of_Origin', data_tab_info.get('State of Origin', data_tab_info.get('State', data_tab_info.get('Origin', 'N/A'))))
+                                        s_lga = data_tab_info.get('LGA', data_tab_info.get('L.G.A', 'N/A'))
+                                        next_term_date = data_tab_info.get('Next_Term_Begins', data_tab_info.get('Next Term Begins', data_tab_info.get('Next Term', '7TH SEPTEMBER, 2026')))
+
+                                        summary = {
+                                            'obtained': total_marks, 
+                                            'avg': avg_val, 
+                                            'pos': pos_val, 
+                                            'max_possible': max_possible,
+                                            'age': s_age,
+                                            'state': s_state,
+                                            'lga': s_lga,
+                                            'subs_offered': active_subs_count,
+                                            'subs_reg': active_subs_count,
+                                            'subs_passed': subs_passed_count,
+                                            'extra_tutoring': extra_tutoring_subs,
+                                            'next_term_begins': next_term_date
+                                        }
                                         
                                         pdf.student_info_box(student_name, adm_clean, student_class, current_term, summary)
-                                        pdf.draw_scores_table(processed_results, student_class)
+                                        pdf.draw_scores_table(processed_results, student_class, summary)
                                         pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, current_term)
                                         
                                         pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
@@ -1922,8 +1991,8 @@ elif page == "🛠️ Staff Management":
                                             student_name = str(sample_row_data.iloc[1]).upper()
 
                                             pdf = ResultPDF()
-                                            pdf.set_margins(left=10, top=10, right=10)
-                                            pdf.set_auto_page_break(auto=True, margin=10)
+                                            pdf.set_margins(left=8, top=6, right=8)
+                                            pdf.set_auto_page_break(auto=False, margin=6)
                                             pdf.add_page()
 
                                             processed_results = {}
@@ -1937,16 +2006,25 @@ elif page == "🛠️ Staff Management":
                                                             subject_name = val
                                                             break
                                                     try:
+                                                        t1_v = float(sample_row_data.iloc[i-6]) if i >= 6 and pd.notna(sample_row_data.iloc[i-6]) else 0
+                                                        t2_v = float(sample_row_data.iloc[i-5]) if i >= 5 and pd.notna(sample_row_data.iloc[i-5]) else 0
+                                                        t3_v = float(sample_row_data.iloc[i-4]) if i >= 4 and pd.notna(sample_row_data.iloc[i-4]) else 0
+                                                        t4_v = float(sample_row_data.iloc[i-3]) if i >= 3 and pd.notna(sample_row_data.iloc[i-3]) else 0
                                                         ca = float(sample_row_data.iloc[i-2]) if pd.notna(sample_row_data.iloc[i-2]) else 0
                                                         ex = float(sample_row_data.iloc[i-1]) if pd.notna(sample_row_data.iloc[i-1]) else 0
                                                         tot = float(sample_row_data.iloc[i]) if pd.notna(sample_row_data.iloc[i]) else 0
                                                         if subject_name != "Unknown":
-                                                            processed_results[subject_name] = {"CA": ca, "Exam": ex, "Total": tot}
+                                                            processed_results[subject_name] = {
+                                                                "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
+                                                                "CA": ca, "Exam": ex, "Total": tot
+                                                            }
                                                             total_marks += tot
                                                     except: continue
 
                                             active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
                                             active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
+                                            subs_passed_count = sum(1 for v in active_subs if v['Total'] >= 40)
+                                            extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
                                             max_possible = calculate_max_possible_score(bulk_class, active_subs_count)
 
@@ -1966,10 +2044,28 @@ elif page == "🛠️ Staff Management":
                                             raw_avg = bsheet_data.get('Average', (total_marks/max(1, active_subs_count)))
                                             avg_val = round(float(raw_avg), 2)
 
-                                            summary = {'obtained': total_marks, 'avg': avg_val, 'pos': pos_val, 'max_possible': max_possible}
+                                            s_age = data_tab_info.get('Age', data_tab_info.get('AGE', '15'))
+                                            s_state = data_tab_info.get('State_of_Origin', data_tab_info.get('State of Origin', data_tab_info.get('State', data_tab_info.get('Origin', 'Borno'))))
+                                            s_lga = data_tab_info.get('LGA', data_tab_info.get('L.G.A', 'Maiduguri'))
+                                            next_term_date = data_tab_info.get('Next_Term_Begins', data_tab_info.get('Next Term Begins', data_tab_info.get('Next Term', '7TH SEPTEMBER, 2026')))
+
+                                            summary = {
+                                                'obtained': total_marks, 
+                                                'avg': avg_val, 
+                                                'pos': pos_val, 
+                                                'max_possible': max_possible,
+                                                'age': s_age,
+                                                'state': s_state,
+                                                'lga': s_lga,
+                                                'subs_offered': active_subs_count,
+                                                'subs_reg': active_subs_count,
+                                                'subs_passed': subs_passed_count,
+                                                'extra_tutoring': extra_tutoring_subs,
+                                                'next_term_begins': next_term_date
+                                            }
                                             
                                             pdf.student_info_box(student_name, adm_clean, student_class, sample_term, summary)
-                                            pdf.draw_scores_table(processed_results, student_class)
+                                            pdf.draw_scores_table(processed_results, student_class, summary)
                                             pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, sample_term)
                                             
                                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
@@ -2087,8 +2183,8 @@ elif page == "🛠️ Staff Management":
                                             student_vals = s_row_data.iloc[0]
 
                                             pdf = ResultPDF()
-                                            pdf.set_margins(left=10, top=10, right=10)
-                                            pdf.set_auto_page_break(auto=True, margin=10)
+                                            pdf.set_margins(left=8, top=6, right=8)
+                                            pdf.set_auto_page_break(auto=False, margin=6)
                                             pdf.add_page()
 
                                             processed_results = {}
@@ -2102,16 +2198,25 @@ elif page == "🛠️ Staff Management":
                                                             subject_name = val
                                                             break
                                                     try:
+                                                        t1_v = float(student_vals.iloc[i-6]) if i >= 6 and pd.notna(student_vals.iloc[i-6]) else 0
+                                                        t2_v = float(student_vals.iloc[i-5]) if i >= 5 and pd.notna(student_vals.iloc[i-5]) else 0
+                                                        t3_v = float(student_vals.iloc[i-4]) if i >= 4 and pd.notna(student_vals.iloc[i-4]) else 0
+                                                        t4_v = float(student_vals.iloc[i-3]) if i >= 3 and pd.notna(student_vals.iloc[i-3]) else 0
                                                         ca = float(student_vals.iloc[i-2]) if pd.notna(student_vals.iloc[i-2]) else 0
                                                         ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
                                                         tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
                                                         if subject_name != "Unknown":
-                                                            processed_results[subject_name] = {"CA": ca, "Exam": ex, "Total": tot}
+                                                            processed_results[subject_name] = {
+                                                                "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
+                                                                "CA": ca, "Exam": ex, "Total": tot
+                                                            }
                                                             total_marks += tot
                                                     except: continue
 
                                             active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
                                             active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
+                                            subs_passed_count = sum(1 for v in active_subs if v['Total'] >= 40)
+                                            extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
                                             max_possible = calculate_max_possible_score(bulk_class, active_subs_count)
 
@@ -2124,16 +2229,35 @@ elif page == "🛠️ Staff Management":
                                                 return m.iloc[0].to_dict() if not m.empty else {}
 
                                             bsheet_data = get_meta('Bsheet')
+                                            data_tab_info = get_meta('Data')
                                             pos_val = str(bsheet_data.get('Position', 'N/A')).strip()
                                             
                                             student_class = bsheet_data.get('Class', bulk_class)
                                             raw_avg = bsheet_data.get('Average', (total_marks/max(1, active_subs_count)))
                                             avg_val = round(float(raw_avg), 2)
 
-                                            summary = {'obtained': total_marks, 'avg': avg_val, 'pos': pos_val, 'max_possible': max_possible}
+                                            s_age = data_tab_info.get('Age', data_tab_info.get('AGE', 'N/A'))
+                                            s_state = data_tab_info.get('State_of_Origin', data_tab_info.get('State of Origin', data_tab_info.get('State', data_tab_info.get('Origin', 'N/A'))))
+                                            s_lga = data_tab_info.get('LGA', data_tab_info.get('L.G.A', 'N/A'))
+                                            next_term_date = data_tab_info.get('Next_Term_Begins', data_tab_info.get('Next Term Begins', data_tab_info.get('Next Term', '7TH SEPTEMBER, 2026')))
+
+                                            summary = {
+                                                'obtained': total_marks, 
+                                                'avg': avg_val, 
+                                                'pos': pos_val, 
+                                                'max_possible': max_possible,
+                                                'age': s_age,
+                                                'state': s_state,
+                                                'lga': s_lga,
+                                                'subs_offered': active_subs_count,
+                                                'subs_reg': active_subs_count,
+                                                'subs_passed': subs_passed_count,
+                                                'extra_tutoring': extra_tutoring_subs,
+                                                'next_term_begins': next_term_date
+                                            }
                                             
                                             pdf.student_info_box(student_name, adm_clean, student_class, student_term, summary)
-                                            pdf.draw_scores_table(processed_results, student_class)
+                                            pdf.draw_scores_table(processed_results, student_class, summary)
                                             pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, student_term)
                                             
                                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
