@@ -697,7 +697,7 @@ st.markdown("""
 
 
 # ==============================================================================
-# UPDATED ResultPDF: EXACT TEMPLATE LAYOUT + LOGO + STAMP + SIGNATURE (SINGLE / BLAST / BULK)
+# UPDATED ResultPDF: EXACT TEMPLATE LAYOUT + TOP HEADER + ROTATED HEADERS
 # ==============================================================================
 class ResultPDF(FPDF):
     def __init__(self, orientation='P', unit='mm', format='A4'):
@@ -747,32 +747,32 @@ class ResultPDF(FPDF):
         self.rect(0, 0, 210, 297, 'F')
         self._draw_outer_frame()
 
-        # 1. HEADER SECTION (Inside top of outer border box)
-        self._draw_logo_box(10.5, 8.0, 19.5, 19.5)
+        # 1. HEADER SECTION (Arranged to match reference top banner)
+        self._draw_logo_box(10.0, 7.5, 19.0, 19.0)
 
-        self.set_xy(31.5, 11.5)
-        self.set_font('Times', 'B', 22)
-        self.set_text_color(10, 25, 47)
-        self.cell(28, 9, "RUbY", 0, 0, 'L')
-
-        self.set_xy(60, 8.5)
-        self.set_font('Times', 'B', 15.5)
+        self.set_xy(30.5, 8.5)
+        self.set_font('Times', 'B', 26)
         self.set_text_color(0, 0, 0)
-        self.cell(138, 6.0, "SPRINGFIELD COLLEGE", 0, 1, 'C')
+        self.cell(34, 11.5, "RUBY", 0, 0, 'L')
 
-        self.set_xy(60, 14.5)
-        self.set_font('Times', '', 9.0)
-        self.set_text_color(200, 0, 0)
-        self.cell(138, 4.2, "(Motto: A Citedel of Supreme Execellence)", 0, 1, 'C')
-
-        self.set_xy(31.5, 21.8)
-        self.set_font('Arial', '', 9.5)
+        self.set_xy(65.0, 8.0)
+        self.set_font('Times', 'B', 17.5)
         self.set_text_color(0, 0, 0)
-        self.cell(166.5, 4.5, "Oppsite Polo Field , Old GRA, Maiduguri, Borno State, 08131032577", 0, 1, 'C')
+        self.cell(135.0, 7.2, "SPRINGFIELD COLLEGE", 0, 1, 'C')
+
+        self.set_xy(65.0, 15.3)
+        self.set_font('Arial', '', 8.6)
+        self.set_text_color(0, 0, 0)
+        self.cell(135.0, 4.4, "Circular Road Before Polofield, old G.R.A. P.O. Box2205, Maiduguri, Borno State", 0, 1, 'C')
+
+        self.set_xy(30.5, 21.0)
+        self.set_font('Arial', '', 9.2)
+        self.set_text_color(0, 0, 0)
+        self.cell(169.5, 4.8, "Motto: The Citadel of Supreme Excellence", 0, 1, 'C')
 
         self._set_thin()
-        self.line(8, 29.5, 202, 29.5)
-        self.set_y(30.5)
+        self.line(8, 28.5, 202, 28.5)
+        self.set_y(29.5)
 
     def footer(self):
         self.set_y(-5.5)
@@ -873,9 +873,9 @@ class ResultPDF(FPDF):
         top_y = self.get_y()
 
         # 3. ACADEMIC SCORES TABLE & SUMMARY SIDEBAR
-        col_w = [42.0, 7.6, 7.6, 7.6, 7.6, 10.0, 7.6, 8.5, 9.5, 10.0]
+        col_w = [42.0, 7.8, 7.8, 7.8, 7.8, 10.2, 7.8, 8.6, 9.4, 9.8]
         hdr_rows = 9
-        unit_h = 3.1
+        unit_h = 3.15
         hdr_h = hdr_rows * unit_h
         top8_h = 8 * unit_h
         pct_h = unit_h
@@ -890,34 +890,34 @@ class ResultPDF(FPDF):
         self.cell(col_w[0], 4.4, "SUBJECT", 0, 0, 'C')
 
         cols_meta = [
-            ("1st Test", "10%", 7.2),
-            ("2nd Test", "10%", 7.2),
-            ("3rd Test", "10%", 7.2),
-            ("Other Test", "10%", 7.2),
-            ("Total Test Summary", "40%", 6.5),
-            ("Exam", "60%", 7.2),
-            ("Total", "100%", 7.2),
-            ("Position", "", 6.8),
-            ("Grade", "", 7.2),
+            ("1st Test", "10%", 7.2, 6.2),
+            ("2nd Test", "10%", 7.2, 6.2),
+            ("3rd Test", "10%", 7.2, 6.2),
+            ("Other Test", "10%", 7.2, 6.2),
+            ("Total Test Summary", "40%", 6.5, 6.2),
+            ("Exam", "60%", 7.2, 6.2),
+            ("Total", "100%", 7.2, 6.0),
+            ("Position", "", 6.8, 6.0),
+            ("Grade", "", 7.2, 6.0),
         ]
 
         curr_x = 10 + col_w[0]
-        for idx, (h_lbl, pct_lbl, f_sz) in enumerate(cols_meta):
+        for idx, (h_lbl, pct_lbl, f_sz, pct_sz) in enumerate(cols_meta):
             cw = col_w[idx + 1]
             self.rect(curr_x, top_y, cw, top8_h)
             self.set_font('Arial', 'B', f_sz)
             self.set_text_color(0, 0, 0)
             px = curr_x + cw / 2 + 1.0
-            py = top_y + top8_h - 1.5
+            py = top_y + top8_h - 1.2
             self._out(f"q 0 -1 1 0 {px * self.k:.2f} {(self.h - py) * self.k:.2f} cm")
             self.text(0, 0, h_lbl)
             self._out("Q")
 
             self.rect(curr_x, top_y + top8_h, cw, pct_h)
             if pct_lbl:
-                self.set_xy(curr_x, top_y + top8_h + 0.2)
-                self.set_font('Arial', 'B', 6.5)
-                self.cell(cw, pct_h - 0.4, pct_lbl, 0, 0, 'C')
+                self.set_xy(curr_x - 0.3, top_y + top8_h + 0.1)
+                self.set_font('Arial', 'B', pct_sz)
+                self.cell(cw + 0.6, pct_h - 0.2, pct_lbl, 0, 0, 'C')
 
             curr_x += cw
 
