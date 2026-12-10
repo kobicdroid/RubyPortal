@@ -823,7 +823,7 @@ st.markdown("""
 
 
 # ==============================================================================
-# UPDATED ResultPDF: EXACT TEMPLATE LAYOUT + TOP HEADER + ROTATED HEADERS
+# UPDATED ResultPDF: WIDER CELLS + ABBREVIATIONS + TOP REMARKS + AUTO COMMENTS
 # ==============================================================================
 class ResultPDF(FPDF):
     def __init__(self, orientation='P', unit='mm', format='A4'):
@@ -873,7 +873,7 @@ class ResultPDF(FPDF):
         self.rect(0, 0, 210, 297, 'F')
         self._draw_outer_frame()
 
-        # 1. HEADER SECTION (RUBY joined close to SPRINGFIELD COLLEGE)
+        # 1. HEADER SECTION
         self._draw_logo_box(10.0, 7.5, 19.0, 19.0)
 
         self.set_xy(30.5, 8.2)
@@ -935,7 +935,7 @@ class ResultPDF(FPDF):
                 self._curr_summary.get('subs_offered', 0)
             )
 
-        # 2. STUDENT BIODATA SECTION (Two-column layout)
+        # 2. STUDENT BIODATA SECTION
         left_items = [
             ("Name of student:", str(student_name).upper() if student_name else "", True),
             ("Age:", age_val, False),
@@ -1002,33 +1002,33 @@ class ResultPDF(FPDF):
         subject_pos_map = summary.get('subject_positions', {}) or {}
         top_y = self.get_y()
 
-        # 3. ACADEMIC SCORES TABLE & SUMMARY SIDEBAR
-        col_w = [42.0, 7.8, 7.8, 7.8, 7.8, 10.2, 7.8, 8.6, 9.4, 9.8]
-        hdr_rows = 9
-        unit_h = 3.15
-        hdr_h = hdr_rows * unit_h
-        top8_h = 8 * unit_h
-        pct_h = unit_h
+        # 3. ACADEMIC SCORES TABLE (Wider cells + concise abbreviations) & SUMMARY SIDEBAR
+        col_w = [38.0, 9.0, 9.0, 9.0, 9.0, 11.0, 9.0, 10.0, 10.0, 10.0]  # 124.0 mm (10 to 134)
+        hdr_rows = 8
+        unit_h = 3.5
+        top8_h = 7 * unit_h   # 24.5 mm
+        pct_h = unit_h        # 3.5 mm
+        hdr_h = hdr_rows * unit_h  # 28.0 mm
         num_rows = 24
-        row_h = 4.35
+        row_h = 4.25          # 102.0 mm -> table_bottom = top_y + 130.0 mm
         table_bottom = top_y + hdr_h + num_rows * row_h
 
         self.rect(10, top_y, col_w[0], hdr_h)
-        self.set_xy(10, top_y + hdr_h / 2 - 2.2)
+        self.set_xy(10, top_y + hdr_h / 2 - 2.4)
         self.set_font('Arial', 'B', 9.5)
         self.set_text_color(0, 0, 0)
-        self.cell(col_w[0], 4.4, "SUBJECT", 0, 0, 'C')
+        self.cell(col_w[0], 4.8, "SUBJECT", 0, 0, 'C')
 
         cols_meta = [
-            ("1st Test", "10%", 7.0, 6.2),
-            ("2nd Test", "10%", 7.0, 6.2),
-            ("3rd Test", "10%", 7.0, 6.2),
-            ("Other Test", "10%", 7.0, 6.2),
-            ("Total Test Summary", "40%", 6.4, 6.2),
-            ("Exam", "60%", 7.0, 6.2),
-            ("Total", "100%", 7.0, 6.0),
-            ("Position", "", 6.8, 6.0),
-            ("Grade", "", 7.0, 6.0),
+            ("1st CA", "10%", 7.2, 6.4),
+            ("2nd CA", "10%", 7.2, 6.4),
+            ("3rd CA", "10%", 7.2, 6.4),
+            ("4th CA", "10%", 7.2, 6.4),
+            ("CA Tot", "40%", 7.2, 6.4),
+            ("Exam", "60%", 7.2, 6.4),
+            ("Total", "100%", 7.2, 6.2),
+            ("Pos", "", 7.2, 6.2),
+            ("Grade", "", 7.0, 6.2),
         ]
 
         curr_x = 10 + col_w[0]
@@ -1036,7 +1036,7 @@ class ResultPDF(FPDF):
             cw = col_w[idx + 1]
             self.rect(curr_x, top_y, cw, top8_h)
 
-            # Bottom-to-top (90 deg CCW) centered inside [curr_x, curr_x + cw] and above percentage row
+            # Bottom-to-top (90 deg CCW) centered inside wider column box above percentage row
             ax_mm = curr_x + cw * 0.52
             ay_mm = top_y + top8_h - 1.5
             ax_pt = ax_mm * self.k
@@ -1048,10 +1048,10 @@ class ResultPDF(FPDF):
 
             self.rect(curr_x, top_y + top8_h, cw, pct_h)
             if pct_lbl:
-                self.set_xy(curr_x - 0.3, top_y + top8_h + 0.1)
+                self.set_xy(curr_x - 0.2, top_y + top8_h + 0.2)
                 self.set_font('Arial', 'B', pct_sz)
                 self.set_text_color(0, 0, 0)
-                self.cell(cw + 0.6, pct_h - 0.2, pct_lbl, 0, 0, 'C')
+                self.cell(cw + 0.4, pct_h - 0.4, pct_lbl, 0, 0, 'C')
 
             curr_x += cw
 
@@ -1074,7 +1074,7 @@ class ResultPDF(FPDF):
                     self.set_xy(cx, ry + 0.3)
                     if c_idx == 0:
                         self.set_font('Arial', 'B', 7.5)
-                        self.cell(cw, row_h - 0.6, f" {sub_name[:28]}", 0, 0, 'L')
+                        self.cell(cw, row_h - 0.6, f" {sub_name[:25]}", 0, 0, 'L')
                     elif c_idx in [1, 2, 3, 4]:
                         key_map = {1: 'T1', 2: 'T2', 3: 'T3', 4: 'T4'}
                         v = sc_dict.get(key_map[c_idx], '')
@@ -1114,9 +1114,9 @@ class ResultPDF(FPDF):
                         self.cell(cw, row_h - 0.6, g, 0, 0, 'C')
                 cx += cw
 
-        sb_x = 128.0
-        sb_w = 72.0
-        sb_lbl_w = 34.0
+        sb_x = 136.0
+        sb_w = 64.0
+        sb_lbl_w = 31.0
         sb_val_w = sb_w - sb_lbl_w
 
         has_summary = summary.get('avg') not in ["N/A", 0, "0", None]
@@ -1126,37 +1126,47 @@ class ResultPDF(FPDF):
         pos_sc_txt = ordinal_suffix(summary.get('pos', '')) if has_summary else ""
         _, _, t_comment_txt = get_master_remarks(float(summary.get('avg', 0) or 0)) if has_summary else ("", "", "")
 
-        top3_lbls = [("Max Score:", max_sc_txt), ("Obtained Score:", obt_sc_txt), ("Grand Average:", avg_sc_txt)]
-        for i, (slbl, sval) in enumerate(top3_lbls):
+        top2_lbls = [("Max Score:", max_sc_txt), ("Obtained Score:", obt_sc_txt)]
+        for i, (slbl, sval) in enumerate(top2_lbls):
             ry = top_y + i * unit_h
             self.rect(sb_x, ry, sb_lbl_w, unit_h)
             self.rect(sb_x + sb_lbl_w, ry, sb_val_w, unit_h)
             self.set_xy(sb_x + 0.5, ry + 0.2)
-            self.set_font('Arial', 'B', 7.5)
+            self.set_font('Arial', 'B', 7.2)
             self.cell(sb_lbl_w - 1, unit_h - 0.4, slbl, 0, 0, 'L')
             self.set_xy(sb_x + sb_lbl_w, ry + 0.2)
-            self.set_font('Arial', 'B', 7.5)
+            self.set_font('Arial', 'B', 7.2)
             self.cell(sb_val_w, unit_h - 0.4, sval, 0, 0, 'C')
 
-        box4_y = top_y + 3 * unit_h
-        box4_h = 4 * unit_h
-        self.rect(sb_x, box4_y, sb_lbl_w, box4_h)
-        self.rect(sb_x + sb_lbl_w, box4_y, sb_val_w, box4_h)
+        avg_ry = top_y + 2 * unit_h
+        self.rect(sb_x, avg_ry, sb_lbl_w, unit_h)
+        self.rect(sb_x + sb_lbl_w, avg_ry, sb_val_w, unit_h)
+        self.set_xy(sb_x + 0.5, avg_ry + 0.2)
+        self.set_font('Arial', 'B', 7.2)
+        self.cell(sb_lbl_w - 1, unit_h - 0.4, "Grand Average:", 0, 0, 'L')
+        self.set_xy(sb_x + sb_lbl_w, avg_ry + 0.2)
+        self.set_font('Arial', 'B', 7.2)
+        self.cell(sb_val_w, unit_h - 0.4, avg_sc_txt, 0, 0, 'C')
 
-        pos_ry = top_y + 7 * unit_h
+        box3_y = top_y + 3 * unit_h
+        box3_h = 3 * unit_h
+        self.rect(sb_x, box3_y, sb_lbl_w, box3_h)
+        self.rect(sb_x + sb_lbl_w, box3_y, sb_val_w, box3_h)
+
+        pos_ry = top_y + 6 * unit_h
         self.rect(sb_x, pos_ry, sb_lbl_w, unit_h)
         self.rect(sb_x + sb_lbl_w, pos_ry, sb_val_w, unit_h)
         self.set_xy(sb_x + 0.5, pos_ry + 0.2)
-        self.set_font('Arial', 'B', 7.5)
+        self.set_font('Arial', 'B', 7.2)
         self.cell(sb_lbl_w - 1, unit_h - 0.4, "Position:", 0, 0, 'L')
         self.set_xy(sb_x + sb_lbl_w, pos_ry + 0.2)
-        self.set_font('Arial', 'B', 7.5)
+        self.set_font('Arial', 'B', 7.2)
         self.cell(sb_val_w, unit_h - 0.4, pos_sc_txt, 0, 0, 'C')
 
-        tc_ry = top_y + 8 * unit_h
+        tc_ry = top_y + 7 * unit_h
         self.rect(sb_x, tc_ry, sb_w, unit_h)
         self.set_xy(sb_x, tc_ry + 0.2)
-        self.set_font('Arial', 'B', 8.2)
+        self.set_font('Arial', 'B', 8.0)
         self.cell(sb_w, unit_h - 0.4, "Teacher's Comment", 0, 0, 'C')
 
         comment_lines = []
@@ -1165,7 +1175,7 @@ class ResultPDF(FPDF):
             line_buf = ""
             for w in words:
                 test_buf = f"{line_buf} {w}".strip()
-                if len(test_buf) <= 38:
+                if len(test_buf) <= 34:
                     line_buf = test_buf
                 else:
                     comment_lines.append(line_buf)
@@ -1385,7 +1395,7 @@ class ResultPDF(FPDF):
         self._set_thin()
         top_y = self.get_y()
         col_w = [56.0, 22.0, 22.0, 22.0, 22.0, 28.0]
-        headers = ['SUBJECT', '1st Test', '2nd Test', '3rd Test', 'Other Test', 'Total Test Summary']
+        headers = ['SUBJECT', '1st CA', '2nd CA', '3rd CA', '4th CA', 'CA Tot']
         hdr_h = 6.5
         row_h = 5.2
 
