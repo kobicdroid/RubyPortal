@@ -901,20 +901,16 @@ class ResultPDF(FPDF):
             ("Grade", "", 7.2, 6.0),
         ]
 
-        mm_to_pt = 72.0 / 25.4
-        page_h_mm = 297.0
-
         curr_x = 10 + col_w[0]
         for idx, (h_lbl, pct_lbl, f_sz, pct_sz) in enumerate(cols_meta):
             cw = col_w[idx + 1]
             self.rect(curr_x, top_y, cw, top8_h)
-            self.set_font('Arial', 'B', f_sz)
+            self.set_font('Helvetica', 'B', f_sz)
             self.set_text_color(0, 0, 0)
-            cx_mm = curr_x + cw / 2.0 + 1.1
-            by_mm = page_h_mm - (top_y + top8_h - 1.5)
-            self._out(f"q 0 1 -1 0 {cx_mm * mm_to_pt:.2f} {by_mm * mm_to_pt:.2f} cm")
-            self.text(0, 0, h_lbl)
-            self._out("Q")
+            px_pt = (curr_x + cw * 0.5 + 1.0) * self.k
+            py_pt = (self.h - (top_y + top8_h - 1.5)) * self.k
+            safe_lbl = h_lbl.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            self._out(f"q 0 1 -1 0 {px_pt:.2f} {py_pt:.2f} cm BT /F1 {f_sz:.2f} Tf 0 0 Td ({safe_lbl}) Tj ET Q")
 
             self.rect(curr_x, top_y + top8_h, cw, pct_h)
             if pct_lbl:
@@ -1199,7 +1195,7 @@ class ResultPDF(FPDF):
             ("Position of Responsibility", str(comm.get('Position', '') if comm.get('Position') not in [None, 'nan'] else ''), None, False),
             ("House Master/Mistress' Report", str(comm.get('House_Master_Report', '') if comm.get('House_Master_Report') not in [None, 'nan'] else ''), None, True),
             ("Form Master's Comment", str(comm.get('Form_Master_Comment', '') if comm.get('Form_Master_Comment') not in [None, 'nan'] else ''), (216, 216, 216), True),
-            ("Principa's Comment", p_remark, (191, 191, 191), True),
+            ("Principa's Comment", p_remark, (191, 191, 191), False),
         ]
 
         self._set_thin()
@@ -1220,7 +1216,7 @@ class ResultPDF(FPDF):
             self.set_font('Arial', 'B', 8.2)
             self.cell(4.0, f_row_h - 2.0, ":", 0, 0, 'C')
 
-            val_end_x = 152.0 if has_box else 200.0
+            val_end_x = 152.0 if has_box else 164.0 if idx == 3 else 200.0
             self.set_xy(66.5, ry + 1.0)
             self.set_font('Arial', 'I' if idx == 3 else '', 8.0)
             self.cell(val_end_x - 67.0, f_row_h - 2.0, fval, 0, 0, 'L')
@@ -1239,12 +1235,12 @@ class ResultPDF(FPDF):
         principal_row_y = footer_top + 3 * f_row_h
         if 'STAMP_PATH' in globals() and STAMP_PATH and os.path.exists(STAMP_PATH):
             try:
-                self.image(STAMP_PATH, 166.0, principal_row_y - 2.5, 28.0, 11.0)
+                self.image(STAMP_PATH, 168.0, principal_row_y - 1.5, 28.0, 9.2)
             except Exception:
                 pass
         if 'SIG_PATH' in globals() and SIG_PATH and os.path.exists(SIG_PATH):
             try:
-                self.image(SIG_PATH, 171.0, principal_row_y - 1.5, 16.0, 8.5)
+                self.image(SIG_PATH, 173.0, principal_row_y - 1.0, 16.0, 8.0)
             except Exception:
                 pass
 
