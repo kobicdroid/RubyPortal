@@ -748,7 +748,6 @@ class ResultPDF(FPDF):
         self._draw_outer_frame()
 
         # 1. HEADER SECTION (Inside top of outer border box)
-        # Square school logo box on far left + "RUbY" to its right + "SPRINGFIELD COLLEGE"
         self._draw_logo_box(10.5, 8.0, 19.5, 19.5)
 
         self.set_xy(31.5, 11.5)
@@ -771,7 +770,6 @@ class ResultPDF(FPDF):
         self.set_text_color(0, 0, 0)
         self.cell(166.5, 4.5, "Oppsite Polo Field , Old GRA, Maiduguri, Borno State, 08131032577", 0, 1, 'C')
 
-        # Thin horizontal divider line separating header from student biodata section
         self._set_thin()
         self.line(8, 29.5, 202, 29.5)
         self.set_y(30.5)
@@ -851,7 +849,6 @@ class ResultPDF(FPDF):
             self._set_thin()
             self.line(160, ry + row_step - 0.6, 200, ry + row_step - 0.6)
 
-        # Center banner placeholder for "TERMINAL REPORT SHEET" above medium bottom border
         banner_w = 78
         banner_h = 5.2
         banner_x = 105 - banner_w / 2
@@ -876,19 +873,16 @@ class ResultPDF(FPDF):
         top_y = self.get_y()
 
         # 3. ACADEMIC SCORES TABLE & SUMMARY SIDEBAR
-        # Left Side (Columns A to J): 9 header rows + 24 subject rows
-        # widths sum = 118 mm (x: 10 -> 128), Right Sidebar (x: 128 -> 200, width = 72 mm)
         col_w = [42.0, 7.6, 7.6, 7.6, 7.6, 10.0, 7.6, 8.5, 9.5, 10.0]
         hdr_rows = 9
         unit_h = 3.1
-        hdr_h = hdr_rows * unit_h          # 27.9 mm (8 rows = 24.8 mm, 9th row = 3.1 mm)
+        hdr_h = hdr_rows * unit_h
         top8_h = 8 * unit_h
         pct_h = unit_h
         num_rows = 24
-        row_h = 4.35                        # 24 * 4.35 = 104.4 mm
+        row_h = 4.35
         table_bottom = top_y + hdr_h + num_rows * row_h
 
-        # Col 1: SUBJECT across all 9 header rows
         self.rect(10, top_y, col_w[0], hdr_h)
         self.set_xy(10, top_y + hdr_h / 2 - 2.2)
         self.set_font('Arial', 'B', 9.5)
@@ -911,20 +905,14 @@ class ResultPDF(FPDF):
         for idx, (h_lbl, pct_lbl, f_sz) in enumerate(cols_meta):
             cw = col_w[idx + 1]
             self.rect(curr_x, top_y, cw, top8_h)
-            # Rotated 90-degree vertical text in top 8 rows
             self.set_font('Arial', 'B', f_sz)
             self.set_text_color(0, 0, 0)
-            self.saveState()
-            # In FPDF coords (y downward), rotate(90) around (px, py) draws upward along y
             px = curr_x + cw / 2 + 1.0
             py = top_y + top8_h - 1.5
-            # Translate in FPDF user space:
             self._out(f"q 0 -1 1 0 {px * self.k:.2f} {(self.h - py) * self.k:.2f} cm")
             self.text(0, 0, h_lbl)
             self._out("Q")
-            self.restoreState()
 
-            # 9th header row (percentage weight)
             self.rect(curr_x, top_y + top8_h, cw, pct_h)
             if pct_lbl:
                 self.set_xy(curr_x, top_y + top8_h + 0.2)
@@ -933,14 +921,12 @@ class ResultPDF(FPDF):
 
             curr_x += cw
 
-        # Filter active subjects (preserving original logic)
         active_entries = []
         for sub, scores in (subject_data or {}).items():
             tot_val = scores.get('Total', 0)
             if tot_val > 0:
                 active_entries.append((sub, scores))
 
-        # 24 blank ruled subject rows with thin borders on every cell
         for r_idx in range(num_rows):
             ry = top_y + hdr_h + r_idx * row_h
             cx = 10
@@ -992,11 +978,10 @@ class ResultPDF(FPDF):
                         self.cell(cw, row_h - 0.6, g, 0, 0, 'C')
                 cx += cw
 
-        # Right Side (Columns K to N): x = 128, width = 72
         sb_x = 128.0
         sb_w = 72.0
         sb_lbl_w = 34.0
-        sb_val_w = sb_w - sb_lbl_w  # 38.0
+        sb_val_w = sb_w - sb_lbl_w
 
         has_summary = summary.get('avg') not in ["N/A", 0, "0", None]
         max_sc_txt = str(summary.get('max_possible', '')) if has_summary else ""
@@ -1005,7 +990,6 @@ class ResultPDF(FPDF):
         pos_sc_txt = str(summary.get('pos', '')).split('.')[0] if (has_summary and summary.get('pos') not in [None, '', 'N/A', 'nan']) else ""
         _, _, t_comment_txt = get_master_remarks(float(summary.get('avg', 0) or 0)) if has_summary else ("", "", "")
 
-        # Rows 1-3: Max Score:, Obtained Score:, Grand Average:
         top3_lbls = [("Max Score:", max_sc_txt), ("Obtained Score:", obt_sc_txt), ("Grand Average:", avg_sc_txt)]
         for i, (slbl, sval) in enumerate(top3_lbls):
             ry = top_y + i * unit_h
@@ -1018,13 +1002,11 @@ class ResultPDF(FPDF):
             self.set_font('Arial', 'B', 7.5)
             self.cell(sb_val_w, unit_h - 0.4, sval, 0, 0, 'C')
 
-        # Rows 4-7: Bordered rectangular box (4 rows high) on left side of sidebar
         box4_y = top_y + 3 * unit_h
         box4_h = 4 * unit_h
         self.rect(sb_x, box4_y, sb_lbl_w, box4_h)
         self.rect(sb_x + sb_lbl_w, box4_y, sb_val_w, box4_h)
 
-        # Row 8: Position: with bordered value box beside it
         pos_ry = top_y + 7 * unit_h
         self.rect(sb_x, pos_ry, sb_lbl_w, unit_h)
         self.rect(sb_x + sb_lbl_w, pos_ry, sb_val_w, unit_h)
@@ -1035,15 +1017,12 @@ class ResultPDF(FPDF):
         self.set_font('Arial', 'B', 7.5)
         self.cell(sb_val_w, unit_h - 0.4, pos_sc_txt, 0, 0, 'C')
 
-        # Row 9: Full-width sidebar header cell centered in bold: "Teacher's Comment"
         tc_ry = top_y + 8 * unit_h
         self.rect(sb_x, tc_ry, sb_w, unit_h)
         self.set_xy(sb_x, tc_ry + 0.2)
         self.set_font('Arial', 'B', 8.2)
         self.cell(sb_w, unit_h - 0.4, "Teacher's Comment", 0, 0, 'C')
 
-        # Below Row 9: 24 blank horizontal ruled lines matching the 24 subject rows on left
-        # (only top and bottom thin borders per row, no vertical inner dividers)
         comment_lines = []
         if t_comment_txt:
             words = t_comment_txt.split()
@@ -1067,7 +1046,6 @@ class ResultPDF(FPDF):
                 self.set_font('Arial', 'I', 7.2)
                 self.cell(sb_w - 2.0, row_h - 0.8, comment_lines[r_idx], 0, 0, 'L')
 
-        # Medium horizontal divider line at bottom of Academic Section
         self._set_med()
         self.line(8, table_bottom, 202, table_bottom)
         self._set_thin()
@@ -1080,7 +1058,6 @@ class ResultPDF(FPDF):
 
         # 4. BEHAVIOUR, SKILLS & RATING KEY SECTION
         b_row_h = 3.7
-        # Left Block: "Behaviour (A)" Table (label + 2 narrow rating columns)
         beh_x = 10.0
         beh_w_lbl = 36.0
         beh_w_r = 6.0
@@ -1127,7 +1104,6 @@ class ResultPDF(FPDF):
                 self.set_xy(beh_x + beh_w_lbl, ry + 0.3)
                 self.cell(beh_w_r, b_row_h - 0.6, v_clean, 0, 0, 'C')
 
-        # Middle Block: "SKILLS (B)" Table (label + 1 narrow rating column)
         sk_x = 61.0
         sk_w_lbl = 33.0
         sk_w_r = 7.0
@@ -1169,7 +1145,6 @@ class ResultPDF(FPDF):
                 self.set_xy(sk_x + sk_w_lbl, ry + 0.3)
                 self.cell(sk_w_r, b_row_h - 0.6, sv_clean, 0, 0, 'C')
 
-        # Right Block: Rating Key & Extra Tutoring
         rk_x = 104.0
         rk_w = 96.0
         rk_h = 21.6
@@ -1189,7 +1164,6 @@ class ResultPDF(FPDF):
             self.set_font('Arial', 'B' if is_b else '', 6.8)
             self.cell(rk_w - 2.0, 3.2, k_txt, 0, 0, 'L')
 
-        # Below Rating Key: "Consider Extra Tutoring in:" + 6 blank rows/lines
         et_y = bs_top + rk_h + 1.0
         self.set_xy(rk_x, et_y)
         self.set_font('Arial', 'B', 7.8)
@@ -1204,7 +1178,7 @@ class ResultPDF(FPDF):
                 self.set_font('Arial', '', 6.8)
                 self.cell(rk_w - 2.0, 2.8, str(extra_subs[idx]), 0, 0, 'L')
 
-        # 5. FOOTER REMARKS & SIGNATURES SECTION (4 full-width rows + medium bottom border)
+        # 5. FOOTER REMARKS & SIGNATURES SECTION
         footer_top = 263.5
         f_row_h = 6.2
         comm = comm or {}
@@ -1259,7 +1233,6 @@ class ResultPDF(FPDF):
                 self._set_thin()
                 self.line(8.3, ry + f_row_h, 201.7, ry + f_row_h)
 
-        # Render Stamp & Signature cleanly on the report
         stamp_y = footer_top - 16.5
         if 'STAMP_PATH' in globals() and STAMP_PATH and os.path.exists(STAMP_PATH):
             try:
@@ -1272,7 +1245,6 @@ class ResultPDF(FPDF):
             except Exception:
                 pass
 
-        # Medium-weight black bottom border line closing the report card
         self._set_med()
         self.line(8, footer_top + 4 * f_row_h, 202, footer_top + 4 * f_row_h)
         self._draw_outer_frame()
@@ -1316,7 +1288,6 @@ class ResultPDF(FPDF):
                 cx += col_w[c_i]
             r_idx += 1
 
-        # Draw remaining blank rows up to 24 total rows to keep exact template height
         for extra_i in range(r_idx, 24):
             ry = top_y + hdr_h + extra_i * row_h
             if ry + row_h > 258:
@@ -1945,7 +1916,6 @@ elif page == "🛠️ Staff Management":
             with col_notif:
                 st.markdown("#### 🔔 Parent Notifications")
                 
-                # --- TEST SECTION ---
                 st.markdown("##### 🧪 EMAIL TEST STATION")
                 test_email = st.text_input("Test Email Address", placeholder="yourname@gmail.com", key="test_email_input")
                 
@@ -2370,7 +2340,6 @@ elif page == "🛠️ Staff Management":
             else:
                 st.info("No notices found to delete.")
 
-        # --- NEWSLETTER & NOTICE EMAIL BLAST & TEST STATION ---
         st.markdown("---")
         st.subheader("📧 Broadcast Newsletter / Notice PDF to Parents")
         st.info("Select any pinned notice or newsletter PDF below and test or blast it to parents.")
@@ -2381,7 +2350,6 @@ elif page == "🛠️ Staff Management":
             if pdf_notices:
                 selected_notice_file = st.selectbox("Select Notice / Newsletter PDF", pdf_notices)
                 
-                # --- TEST SECTION FOR NEWSLETTER ---
                 st.markdown("##### 🧪 TEST NEWSLETTER EMAIL")
                 test_newsletter_email = st.text_input("Enter Test Email Address for Newsletter", placeholder="yourname@gmail.com", key="test_newsletter_email_input")
                 if st.button("🧪 SEND TEST NEWSLETTER TO MY MAIL"):
