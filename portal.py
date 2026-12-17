@@ -1322,7 +1322,7 @@ class ResultPDF(FPDF):
         beh_w_lbl = 38.0
         beh_w_r = 6.5
         beh_traits = [
-            "Puntuality ",
+            "Punctuality ",
             "Attendance in class",
             "Neatness",
             "Politeness",
