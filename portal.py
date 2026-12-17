@@ -1466,7 +1466,7 @@ class ResultPDF(FPDF):
             ("Position of Responsibility", self._safe_txt(comm.get('Position', '') if comm.get('Position') not in [None, 'nan'] else ''), None, False),
             ("House Master/Mistress' Report", auto_house_comm, None, False),
             ("Form Master's Comment", auto_form_comm, (216, 216, 216), False),
-            ("Principa's Comment", p_remark, (191, 191, 191), False),
+            ("Principal's Comment", p_remark, (191, 191, 191), False),
         ]
 
         self._set_thin()
