@@ -1273,13 +1273,13 @@ class ResultPDF(FPDF):
         self.cell(col_w[0], 4.4, "SUBJECT", 0, 0, 'C')
 
         cols_meta = [
-            ("1st CA", "1st CA", self._sz(5.5), self._sz(5.5)),
-            ("2nd CA", "2nd CA", self._sz(5.5), self._sz(5.5)),
-            ("3rd CA", "3rd CA", self._sz(5.5), self._sz(5.5)),
-            ("4th CA", "4th CA", self._sz(5.5), self._sz(5.5)),
-            ("CA Tot", "CA Tot", self._sz(5.5), self._sz(5.5)),
-            ("Exam", "Exam", self._sz(5.5), self._sz(5.5)),
-            ("Total", "Total", self._sz(5.5), self._sz(5.5)),
+            ("10%", "1st CA", self._sz(5.5), self._sz(5.5)),
+            ("10%", "2nd CA", self._sz(5.5), self._sz(5.5)),
+            ("10%", "3rd CA", self._sz(5.5), self._sz(5.5)),
+            ("10%", "4th CA", self._sz(5.5), self._sz(5.5)),
+            ("40%", "CA Tot", self._sz(5.5), self._sz(5.5)),
+            ("60%", "Exam", self._sz(5.5), self._sz(5.5)),
+            ("100%", "Total", self._sz(5.5), self._sz(5.5)),
             ("Pos", "Pos", self._sz(5.5), self._sz(5.5)),
             ("Grade", "Grade", self._sz(5.5), self._sz(5.5)),
         ]
