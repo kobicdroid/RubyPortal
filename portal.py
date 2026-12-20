@@ -1128,20 +1128,25 @@ class ResultPDF(FPDF):
 
         self._draw_logo_box(6.5, 5.5, 20.5, 20.5)
 
-        self.set_xy(28.5, 6.0)
+        ruby_x = 28.5
+        self.set_xy(ruby_x, 6.2)
         self.set_font('Times', 'B', self._sz(19.0))
         self.set_text_color(0, 0, 0)
-        self.cell(32.0, 11.5, "RUBY", 0, 0, 'L')
+        ruby_w = self.get_string_width("RUBY")
+        self.cell(ruby_w, 11.5, "RUBY", 0, 0, 'L')
 
-        self.set_xy(61.5, 6.5)
+        # Single space gap between RUBY and SPRINGFIELD COLLEGE
+        space_w = self.get_string_width(" ")
+        springfield_x = ruby_x + ruby_w + space_w
+        self.set_xy(springfield_x, 7.6)
         self.set_font('Times', 'B', self._sz(13.0))
         self.set_text_color(0, 0, 0)
-        self.cell(142.0, 7.0, "SPRINGFIELD COLLEGE", 0, 1, 'L')
+        self.cell(205.0 - springfield_x, 7.0, "SPRINGFIELD COLLEGE", 0, 1, 'L')
 
-        self.set_xy(61.5, 14.0)
+        self.set_xy(springfield_x, 14.4)
         self.set_font('Arial', '', self._sz(5.5))
         self.set_text_color(0, 0, 0)
-        self.cell(142.0, 4.5, "Circular Road Before Polofield, old G.R.A. P.O. Box2205, Maiduguri, Borno State", 0, 1, 'L')
+        self.cell(205.0 - springfield_x, 4.5, "Circular Road Before Polofield, old G.R.A. P.O. Box2205, Maiduguri, Borno State", 0, 1, 'L')
 
         self.set_xy(28.5, 20.2)
         self.set_font('Arial', 'B', self._sz(5.5))
@@ -1266,7 +1271,8 @@ class ResultPDF(FPDF):
         row_h = 4.35
         table_bottom = top_y + hdr_h + num_rows * row_h
 
-        self.rect(6.5, top_y, col_w[0], hdr_h)
+        self.set_fill_color(255, 255, 255)
+        self.rect(6.5, top_y, col_w[0], hdr_h, 'DF')
         self.set_xy(6.5, top_y + hdr_h / 2 - 2.2)
         self.set_font('Arial', 'B', self._sz(5.5))
         self.set_text_color(0, 0, 0)
@@ -1287,7 +1293,8 @@ class ResultPDF(FPDF):
         curr_x = 6.5 + col_w[0]
         for idx, (h_lbl, sub_lbl, f_sz, sub_sz) in enumerate(cols_meta):
             cw = col_w[idx + 1]
-            self.rect(curr_x, top_y, cw, top8_h)
+            self.set_fill_color(255, 255, 255)
+            self.rect(curr_x, top_y, cw, top8_h, 'DF')
 
             ax_mm = curr_x + cw * 0.56
             ay_mm = top_y + top8_h - 2.0
@@ -1296,9 +1303,9 @@ class ResultPDF(FPDF):
             y_off_pt = -(f_sz * 0.35)
             safe_lbl = h_lbl.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
             self.set_text_color(0, 0, 0)
-            self._out(f"q 0 1 -1 0 {ax_pt:.3f} {ay_pt:.3f} cm BT /F1 {f_sz:.2f} Tf 0 {y_off_pt:.2f} Td ({safe_lbl}) Tj ET Q")
+            self._out(f"q 0 0 0 rg 0 0 0 RG 0 1 -1 0 {ax_pt:.3f} {ay_pt:.3f} cm BT /F2 {f_sz:.2f} Tf 0 {y_off_pt:.2f} Td ({safe_lbl}) Tj ET Q")
 
-            self.rect(curr_x, top_y + top8_h, cw, pct_h)
+            self.rect(curr_x, top_y + top8_h, cw, pct_h, 'DF')
             if sub_lbl:
                 self.set_xy(curr_x - 0.3, top_y + top8_h + 0.15)
                 self.set_font('Arial', 'B', sub_sz)
@@ -1681,8 +1688,9 @@ class ResultPDF(FPDF):
         curr_x = 10.0
         self.set_font('Arial', 'B', self._sz(5.5))
         self.set_text_color(0, 0, 0)
+        self.set_fill_color(242, 244, 248)
         for i, h in enumerate(headers):
-            self.rect(curr_x, top_y, col_w[i], hdr_h)
+            self.rect(curr_x, top_y, col_w[i], hdr_h, 'DF')
             self.set_xy(curr_x, top_y + 1.0)
             self.cell(col_w[i], hdr_h - 2.0, h, 0, 0, 'C')
             curr_x += col_w[i]
