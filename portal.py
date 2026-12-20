@@ -1,4 +1,6 @@
 from contextlib import contextmanager
+import hmac
+import re
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -42,6 +44,49 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+# --- SECURITY HELPERS (st.secrets, Constant-Time Auth, Rate Limit, Safe Filenames) ---
+def get_secret(key_name: str, default: str = "") -> str:
+    try:
+        if key_name in st.secrets:
+            return str(st.secrets[key_name]).strip()
+    except Exception:
+        pass
+    return os.environ.get(key_name, default).strip()
+
+def secure_compare(provided: str, expected: str) -> bool:
+    if not expected:
+        return False
+    return hmac.compare_digest(str(provided).encode("utf-8"), str(expected).encode("utf-8"))
+
+def safe_filename_part(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_\- ]+", "", str(name)).strip()
+    return " ".join(cleaned.split()) or "unnamed"
+
+def is_locked_out(scope: str, max_attempts: int = 5, lock_seconds: int = 300):
+    state = st.session_state.setdefault("_auth_limits", {})
+    rec = state.get(scope, {"fails": 0, "until": 0.0})
+    now = time.time()
+    if rec["until"] > now:
+        remaining = int(rec["until"] - now)
+        return True, remaining
+    if rec["until"] != 0.0 and rec["until"] <= now:
+        rec["fails"] = 0
+        rec["until"] = 0.0
+        state[scope] = rec
+    return False, 0
+
+def record_failed_attempt(scope: str, max_attempts: int = 5, lock_seconds: int = 300):
+    state = st.session_state.setdefault("_auth_limits", {})
+    rec = state.get(scope, {"fails": 0, "until": 0.0})
+    rec["fails"] += 1
+    if rec["fails"] >= max_attempts:
+        rec["until"] = time.time() + lock_seconds
+    state[scope] = rec
+
+def reset_attempts(scope: str):
+    state = st.session_state.setdefault("_auth_limits", {})
+    state[scope] = {"fails": 0, "until": 0.0}
 
 # --- ACCESSIBLE CSS LIQUID FILL LOADER ---
 def inject_liquid_loader_css(primary="#1E3A8A", wave="#2563EB", track="#EFF6FF"):
@@ -240,10 +285,9 @@ if 'logged_in' not in st.session_state:
     st.session_state.logged_in = False
 
 # --- SECRETS ---
-try:
-    TOKEN = st.secrets["GITHUB_TOKEN"]
-    REPO = st.secrets["REPO_PATH"]
-except Exception as e:
+TOKEN = get_secret("GITHUB_TOKEN")
+REPO = get_secret("REPO_PATH")
+if not TOKEN or not REPO:
     st.warning("Running in Local Mode: Secrets not detected.")
 
 # --- GOOGLE VERIFICATION ---
@@ -266,6 +310,8 @@ st.markdown("""<h3 style='text-align:center; color:#2563eb; font-style:italic; m
 st.markdown('<div style="text-align:center; color: #374151; font-weight: 500; margin-bottom: 20px;">"We are building global leaders with integrity and academic brilliance."</div>', unsafe_allow_html=True)
 
 def upload_notice_to_github(file_bytes, file_name):
+    if not TOKEN or not REPO:
+        return 0
     url = f"https://api.github.com/repos/{REPO}/contents/notices/{file_name}"
     headers = {
         "Authorization": f"token {TOKEN}",
@@ -594,10 +640,16 @@ def get_auto_house_and_form_comments(avg_score, beh_dict=None, sk_dict=None):
 
     return house_comm, form_comm
     
-# --- STEP 5: EMAIL FUNCTIONS ---
+# --- STEP 5: EMAIL FUNCTIONS (CREDENTIALS FROM st.secrets) ---
+def _get_smtp_creds():
+    sender_email = get_secret("SMTP_SENDER")
+    sender_password = get_secret("SMTP_PASSWORD")
+    return sender_email, sender_password
+
 def send_email_notification(receiver_email, student_name, class_name, reg_number, access_key):
-    sender_email = "sumilogics247@gmail.com"
-    sender_password = "upsw jbon rhoy aiai" 
+    sender_email, sender_password = _get_smtp_creds()
+    if not sender_email or not sender_password:
+        return False
     portal_link = "https://rubyspringfield-college.streamlit.app/" 
 
     message = MIMEMultipart()
@@ -643,8 +695,9 @@ def send_email_notification(receiver_email, student_name, class_name, reg_number
         return False      
 
 def send_email_with_pdf_attachment(receiver_email, student_name, class_name, reg_number, access_key, pdf_bytes, filename):
-    sender_email = "sumilogics247@gmail.com"
-    sender_password = "upsw jbon rhoy aiai" 
+    sender_email, sender_password = _get_smtp_creds()
+    if not sender_email or not sender_password:
+        return False
     portal_link = "https://rubyspringfield-college.streamlit.app/" 
 
     message = MIMEMultipart()
@@ -694,8 +747,9 @@ def send_email_with_pdf_attachment(receiver_email, student_name, class_name, reg
         return False
 
 def send_newsletter_email(receiver_email, notice_title, pdf_bytes, filename):
-    sender_email = "sumilogics247@gmail.com"
-    sender_password = "upsw jbon rhoy aiai" 
+    sender_email, sender_password = _get_smtp_creds()
+    if not sender_email or not sender_password:
+        return False
     portal_link = "https://rubyspringfield-college.streamlit.app/" 
 
     message = MIMEMultipart()
@@ -741,16 +795,16 @@ def send_newsletter_email(receiver_email, notice_title, pdf_bytes, filename):
     except Exception as e:
         return False
 
-# --- STEP 6: CONFIGURATION & DIRECTORIES ---
+# --- STEP 6: CONFIGURATION & DIRECTORIES (KEYS FROM st.secrets) ---
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOGO_PATH = os.path.join(BASE_DIR, "logo.jpg") 
 SIG_PATH = os.path.join(BASE_DIR, "signature.png") 
 STAMP_PATH = os.path.join(BASE_DIR, "Stamp.jpg") 
 
-STAFF_MASTER_KEY = "MGTRSC2026" 
-SECRET_EXPORT_KEY = "MANGO@48"
-EXAM_OFFICE_KEY = "EXAM2026"
-CONTENT_EDITOR_KEY = "MEDIA2026"
+STAFF_MASTER_KEY = get_secret("STAFF_MASTER_KEY")
+SECRET_EXPORT_KEY = get_secret("SECRET_EXPORT_KEY")
+EXAM_OFFICE_KEY = get_secret("EXAM_OFFICE_KEY")
+CONTENT_EDITOR_KEY = get_secret("CONTENT_EDITOR_KEY")
 
 def log_activity(user_type, action, details):
     try:
@@ -1787,6 +1841,11 @@ if page == "🎓 Result Portal":
             st.rerun()
 
     if login_btn:
+        locked, rem_s = is_locked_out("student_login")
+        if locked:
+            st.sidebar.error(f"⏳ Too many failed attempts. Try again in {rem_s}s.")
+            st.stop()
+
         file_path = f"Report {selected_class}.xlsx"
         if os.path.exists(file_path):
             try:
@@ -1809,6 +1868,7 @@ if page == "🎓 Result Portal":
                                        (df_data[pwd_col].astype(str).str.strip() == pwd_clean)]
 
                         if not user.empty:
+                            reset_attempts("student_login")
                             student = user.iloc[0]
                             student_name = resolve_student_name(adm_clean, student.to_dict(), student.get(name_col, 'Student'), student_name_map)
                             term = str(student.get('Term', student.get('TERM', 'N/A'))).strip()
@@ -1967,6 +2027,8 @@ if page == "🎓 Result Portal":
                                 pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
                                 show_download_popup(pdf_bytes, f"{student_name.replace(' ', '_')}_Result.pdf")
                         else:
+                            record_failed_attempt("student_login")
+                            log_activity("Student", "Failed Login", f"ADM={adm_clean} Class={selected_class}")
                             st.sidebar.error("❌ Invalid Login Credentials")
                     else:
                         st.error("❌ 'Data' sheet not found in the file.")
@@ -1991,9 +2053,15 @@ elif page == "🛠️ Staff Management":
         st.info("👋 Welcome. Please enter the Master Key in the sidebar to access the console.")
         st.stop() 
 
-    if master_auth == SECRET_EXPORT_KEY:
-        log_activity("Admin", "Secret Export Access", "MANGO@48 unlocked live database download panel")
-        st.success("🔓 Secret Database Export Key Authenticated (MANGO@48).")
+    locked, rem_s = is_locked_out("staff_login")
+    if locked:
+        st.error(f"⏳ Too many failed attempts. Staff login locked for {rem_s}s.")
+        st.stop()
+
+    if secure_compare(master_auth, SECRET_EXPORT_KEY):
+        reset_attempts("staff_login")
+        log_activity("Admin", "Secret Export Access", "Secret export key unlocked live database download panel")
+        st.success("🔓 Secret Database Export Key Authenticated.")
         st.markdown("### 🗄️ Secret Live Databases Export Panel")
         st.info("Download all live class report databases (`Report *.xlsx`) currently in the system.")
 
@@ -2022,11 +2090,13 @@ elif page == "🛠️ Staff Management":
             st.warning("No `Report *.xlsx` files found in 📂 Live Databases.")
         st.stop()
 
-    if master_auth != STAFF_MASTER_KEY:
+    if not secure_compare(master_auth, STAFF_MASTER_KEY):
+        record_failed_attempt("staff_login")
         log_activity("Unauthorized", "Login Attempt", "Failed Master Key entry")
         st.error("❌ Invalid Master Authentication Key. Access Denied.")
         st.stop() 
 
+    reset_attempts("staff_login")
     if 'logged_in' not in st.session_state:
         log_activity("Admin", "Login", "Shutdown accessed the Staff Console")
         st.session_state['logged_in'] = True
@@ -2044,10 +2114,12 @@ elif page == "🛠️ Staff Management":
             st.warning("🔒 Please enter the Exam Office Passkey in the sidebar to unlock academic controls.")
             st.stop()
             
-        if exam_passkey != EXAM_OFFICE_KEY:
+        if not secure_compare(exam_passkey, EXAM_OFFICE_KEY):
+            record_failed_attempt("exam_office")
             st.error("❌ Invalid Exam Office Passkey. Access Denied.")
             st.stop()
 
+        reset_attempts("exam_office")
         st.success("✅ Exam Office Credentials Authenticated. Welcome.")
 
         tab_up, tab_db, tab_analytics, tab_bulk = st.tabs([
@@ -2062,7 +2134,8 @@ elif page == "🛠️ Staff Management":
             new_file = st.file_uploader("Select Excel Spreadsheet", type=['xlsx'])
             
             if st.button("Deploy to System") and new_file and target_class:
-                save_filename = f"Report {target_class}.xlsx"
+                safe_class = safe_filename_part(target_class)
+                save_filename = f"Report {safe_class}.xlsx"
                 file_bytes = new_file.getvalue() 
                 with open(save_filename, "wb") as f:
                     f.write(file_bytes)
@@ -2743,10 +2816,12 @@ elif page == "🛠️ Staff Management":
             st.warning("🔒 Please enter the Content Manager Passkey in the sidebar to unlock site content controls.")
             st.stop()
             
-        if content_passkey != CONTENT_EDITOR_KEY:
+        if not secure_compare(content_passkey, CONTENT_EDITOR_KEY):
+            record_failed_attempt("content_editor")
             st.error("❌ Invalid Content Manager Passkey. Access Denied.")
             st.stop()
 
+        reset_attempts("content_editor")
         st.success("✅ Content Manager Credentials Authenticated. Welcome.")
 
         st.markdown("### 📰 News & Protocol Control")
@@ -2801,7 +2876,8 @@ elif page == "🛠️ Staff Management":
                 if uploaded_pdf and notice_name:
                     target_dir = os.path.abspath("notices")
                     os.makedirs(target_dir, exist_ok=True)
-                    clean_filename = f"notice_{notice_name.replace(' ', '_').lower()}.pdf"
+                    safe_notice = safe_filename_part(notice_name).replace(' ', '_').lower()
+                    clean_filename = f"notice_{safe_notice}.pdf"
                     final_path = os.path.join(target_dir, clean_filename)
                     file_bytes = uploaded_pdf.getvalue()
                     
