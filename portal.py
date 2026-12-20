@@ -2136,7 +2136,16 @@ elif page == "🛠️ Staff Management":
             if st.button("Deploy to System") and new_file and target_class:
                 safe_class = safe_filename_part(target_class)
                 save_filename = f"Report {safe_class}.xlsx"
-                file_bytes = new_file.getvalue() 
+                file_bytes = new_file.getvalue()
+                try:
+                    with pd.ExcelFile(BytesIO(file_bytes), engine="openpyxl") as xl:
+                        sheet_names = [s.lower() for s in xl.sheet_names]
+                        if not any("data" in s for s in sheet_names) or not any("scoresheet" in s for s in sheet_names):
+                            st.error("❌ Missing required 'Data' or 'Scoresheet' tab.")
+                            st.stop()
+                except Exception as e:
+                    st.error(f"❌ Invalid or corrupted Excel XML in {new_file.name}: {e}")
+                    st.stop()
                 with open(save_filename, "wb") as f:
                     f.write(file_bytes)
                 
