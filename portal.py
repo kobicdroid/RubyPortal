@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -41,6 +42,112 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+# --- ACCESSIBLE CSS LIQUID FILL LOADER ---
+def inject_liquid_loader_css(primary="#1E3A8A", wave="#2563EB", track="#EFF6FF"):
+    st.markdown(
+        f"""
+        <style>
+        .rsc-liquid-loader-box {{
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 16px;
+            border-radius: 12px;
+            background: #ffffff;
+            border: 1px solid #dbeafe;
+            border-left: 5px solid {primary};
+            box-shadow: 0 4px 12px rgba(30, 58, 138, 0.08);
+            margin: 8px 0;
+        }}
+        .rsc-liquid-circle {{
+            position: relative;
+            width: 44px;
+            height: 44px;
+            flex: 0 0 44px;
+            border-radius: 50%;
+            overflow: hidden;
+            background: {track};
+            border: 2px solid {primary};
+            isolation: isolate;
+        }}
+        .rsc-liquid-wave {{
+            position: absolute;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            top: 56%;
+            border-radius: 42%;
+            background: linear-gradient(180deg, {wave} 0%, {primary} 100%);
+            animation: rscWaveFill 1.4s linear infinite;
+            will-change: transform;
+        }}
+        .rsc-liquid-wave::after {{
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 46%;
+            background: rgba(191, 219, 254, 0.35);
+            transform: translate(-5%, -8%) rotate(22deg);
+        }}
+        @keyframes rscWaveFill {{
+            0% {{ transform: translateY(22%) rotate(0deg); }}
+            50% {{ transform: translateY(-4%) rotate(180deg); }}
+            100% {{ transform: translateY(22%) rotate(360deg); }}
+        }}
+        .rsc-liquid-text {{
+            color: #1e293b;
+            font-weight: 600;
+            font-size: 0.95rem;
+            line-height: 1.3;
+        }}
+        .rsc-sr-only {{
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }}
+        @media (prefers-reduced-motion: reduce) {{
+            .rsc-liquid-wave {{
+                animation: none;
+                transform: translateY(0%);
+            }}
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+def render_liquid_loader_html(message: str, subtext: str = "") -> str:
+    sub_html = f"<div style='font-size:0.8rem;color:#475569;font-weight:500;'>{subtext}</div>" if subtext else ""
+    return f"""
+        <div class="rsc-liquid-loader-box" role="status" aria-live="polite" aria-busy="true">
+            <div class="rsc-liquid-circle" aria-hidden="true">
+                <div class="rsc-liquid-wave"></div>
+            </div>
+            <div>
+                <div class="rsc-liquid-text">{message}</div>
+                {sub_html}
+            </div>
+            <span class="rsc-sr-only">{message}</span>
+        </div>
+    """
+
+@contextmanager
+def liquid_spinner(message: str, subtext: str = ""):
+    slot = st.empty()
+    slot.markdown(render_liquid_loader_html(message, subtext), unsafe_allow_html=True)
+    try:
+        yield slot
+    finally:
+        slot.empty()
+
+inject_liquid_loader_css()
 
 # --- STEP 2: LOGO WATERMARK (MODERATE & PROFESSIONAL) ---
 def add_logo_watermark(image_file):
@@ -108,7 +215,7 @@ st.markdown("""
         font-weight: 600 !important;
         width: 100% !important;
         border: none !important;
-        transition: 0.3s ease;
+        transition: 0.2s ease;
     }
 
     div.stButton > button:hover {
@@ -172,7 +279,30 @@ def upload_notice_to_github(file_bytes, file_name):
     }
     response = requests.put(url, headers=headers, json=data)
     return response.status_code
-    
+
+# --- CACHED EXCEL & STAMP HELPERS FOR FAST LOGIN / BULK OPS ---
+@st.cache_data(show_spinner=False)
+def _read_excel_sheets_cached(file_path: str, mtime: float, sheet_names_tuple: tuple):
+    xl = pd.ExcelFile(file_path)
+    selected = [s for s in xl.sheet_names if any(k in s.lower() for k in sheet_names_tuple)]
+    return {s: xl.parse(s, header=None) for s in selected}
+
+def load_workbook_sheets_fast(file_path: str, keys=('bsheet', 'scoresheet', 'behaviour', 'skill', 'comment', 'data')):
+    mtime = os.path.getmtime(file_path)
+    return _read_excel_sheets_cached(file_path, mtime, tuple(keys))
+
+def build_meta_lookup(sheet_df):
+    lookup = {}
+    if sheet_df is None or sheet_df.empty:
+        return lookup
+    df_m = sheet_df.copy()
+    df_m.columns = [str(c).strip() for c in df_m.iloc[0]]
+    for _, row in df_m.iloc[1:].iterrows():
+        key = normalize_adm_id(row.iloc[0])
+        if key and key not in lookup:
+            lookup[key] = row.to_dict()
+    return lookup
+
 # --- STEP 4: PERMANENT STORAGE ENGINE & GLOBAL DATA LOADING ---
 def load_portal_data():
     storage_path = "portal_data.xlsx"
@@ -193,19 +323,26 @@ def load_portal_data():
             return defaults
     return defaults 
 
+@st.cache_data(show_spinner=False)
+def _load_main_database_cached(file_path: str, mtime: float):
+    temp_df = pd.read_excel(file_path, sheet_name="Data")
+    temp_df.columns = [str(c).strip() for c in temp_df.columns]
+    col_map = {col.lower(): col for col in temp_df.columns}
+    if 'class' in col_map:
+        temp_df = temp_df.rename(columns={col_map['class']: 'Class'})
+    return temp_df, list(temp_df.columns)
+
 def load_main_database():
     """ Automatically finds and loads the Report file, fixing column naming issues """
     report_files = glob.glob("Report *.xlsx")
     if report_files:
+        target = report_files[0]
         try:
-            temp_df = pd.read_excel(report_files[0])
-            temp_df.columns = [str(c).strip() for c in temp_df.columns]
-            col_map = {col.lower(): col for col in temp_df.columns}
-            if 'class' in col_map:
-                temp_df = temp_df.rename(columns={col_map['class']: 'Class'})
+            temp_df, cols = _load_main_database_cached(target, os.path.getmtime(target))
+            if 'Class' in cols:
                 return temp_df
             else:
-                st.error(f"❌ DATA ERROR: The column 'Class' was not found in {report_files[0]}. Please check your Excel headers!")
+                st.error(f"❌ DATA ERROR: The column 'Class' was not found in {target}. Please check your Excel headers!")
                 return temp_df
         except Exception as e:
             st.error(f"❌ LOAD ERROR: {e}")
@@ -319,8 +456,24 @@ def resolve_student_name(adm_clean, data_tab_info=None, fallback_name="", name_m
 
     return f"STUDENT {adm_key}" if adm_key else "STUDENT"
 
+@st.cache_data(show_spinner=False)
+def _build_bold_black_stamp_cached(src_path: str, mtime: float, out_path: str):
+    im = Image.open(src_path).convert("RGBA")
+    arr = np.array(im, dtype=np.float32)
+    r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
+    luminance = 0.299 * r + 0.587 * g + 0.114 * b
+    dark_mask = (luminance < 215) & (a > 20)
+    out_arr = np.zeros_like(arr, dtype=np.uint8)
+    out_arr[dark_mask, 0] = 0
+    out_arr[dark_mask, 1] = 0
+    out_arr[dark_mask, 2] = 0
+    strength = np.clip((215.0 - luminance[dark_mask]) / 120.0, 0.0, 1.0)
+    out_arr[dark_mask, 3] = np.clip(strength * 255.0, 160, 255).astype(np.uint8)
+    Image.fromarray(out_arr, mode="RGBA").save(out_path)
+    return out_path
+
 def get_bold_black_transparent_stamp():
-    """Returns a transparent, bold-black stamp PNG path if available or generated from Stamp.jpg."""
+    """Returns a cached transparent, bold-black stamp PNG path if available or generated from Stamp.jpg."""
     out_path = "stamp_bold_black_active.png"
     source_candidates = ["Stamp.jpg", "stamp.jpg", "Stamp.png", "stamp.png"]
     if 'STAMP_PATH' in globals() and STAMP_PATH:
@@ -329,31 +482,13 @@ def get_bold_black_transparent_stamp():
     for src in source_candidates:
         if src and os.path.exists(src) and os.path.abspath(src) != os.path.abspath(out_path):
             try:
-                im = Image.open(src).convert("RGBA")
-                arr = np.array(im, dtype=np.float32)
-                r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
-                luminance = 0.299 * r + 0.587 * g + 0.114 * b
-                dark_mask = (luminance < 215) & (a > 20)
-                out_arr = np.zeros_like(arr, dtype=np.uint8)
-                out_arr[dark_mask, 0] = 0
-                out_arr[dark_mask, 1] = 0
-                out_arr[dark_mask, 2] = 0
-                strength = np.clip((215.0 - luminance[dark_mask]) / 120.0, 0.0, 1.0)
-                out_arr[dark_mask, 3] = np.clip(strength * 255.0, 160, 255).astype(np.uint8)
-                Image.fromarray(out_arr, mode="RGBA").save(out_path)
-                return out_path
+                return _build_bold_black_stamp_cached(src, os.path.getmtime(src), out_path)
             except Exception:
                 pass
 
     return None
 
 def extract_subject_positions_from_bsheet(bsheet_df, adm_clean, scoresheet_df=None, header_idx=1):
-    """
-    Retrieves subject positions from Bsheet for a student admission number:
-      1. Explicit subject position columns in Bsheet (e.g., '<Subject> Pos' or '<Subject> Position')
-      2. Ranking subject score columns in Bsheet when present
-      3. Fallback ranking of subject totals in Scoresheet across the class
-    """
     pos_map = {}
     adm_target = normalize_adm_id(adm_clean)
 
@@ -626,8 +761,9 @@ def log_activity(user_type, action, details):
     except Exception:
         pass 
 
-def get_available_classes():
-    files = glob.glob("Report *.xlsx")
+@st.cache_data(show_spinner=False)
+def _get_available_classes_cached(signature: tuple):
+    files = [item[0] for item in signature]
     classes = []
     for f in files:
         filename = os.path.basename(f)
@@ -635,6 +771,11 @@ def get_available_classes():
         if class_name:
             classes.append(class_name)
     return sorted(list(set(classes))) if classes else ["JSS 1A", "SS 1A"]
+
+def get_available_classes():
+    files = sorted(glob.glob("Report *.xlsx"))
+    sig = tuple((f, os.path.getmtime(f)) for f in files if os.path.exists(f))
+    return _get_available_classes_cached(sig)
 
 def build_all_reports_zip():
     live_files = sorted(glob.glob("Report *.xlsx"))
@@ -985,7 +1126,6 @@ class ResultPDF(FPDF):
         self.rect(0, 0, 210, 297, 'F')
         self._draw_outer_frame()
 
-        # 1. HEADER SECTION (Full A4 width: 5..205 mm)
         self._draw_logo_box(6.5, 5.5, 20.5, 20.5)
 
         self.set_xy(28.5, 6.0)
@@ -1050,7 +1190,6 @@ class ResultPDF(FPDF):
                 self._curr_summary.get('subs_offered', 0)
             )
 
-        # 2. STUDENT BIODATA SECTION (Full A4 width: 6.5..203.5 mm)
         left_items = [
             ("Name of student:", resolved_name, True),
             ("Age:", age_val, False),
@@ -1117,7 +1256,6 @@ class ResultPDF(FPDF):
         subject_pos_map = summary.get('subject_positions', {}) or {}
         top_y = self.get_y()
 
-        # 3. ACADEMIC SCORES TABLE (Full A4 width: 6.5..203.5 mm) & SUMMARY SIDEBAR
         col_w = [40.0, 9.2, 9.2, 9.2, 9.2, 11.2, 9.2, 10.2, 10.2, 10.2]
         hdr_rows = 8
         unit_h = 3.55
@@ -1316,7 +1454,6 @@ class ResultPDF(FPDF):
         summary = summary or self._curr_summary or {}
         bs_top = self.get_y()
 
-        # 4. BEHAVIOUR, SKILLS & RATING KEY SECTION (Full A4 width: 6.5..203.5 mm)
         b_row_h = 3.7
         beh_x = 6.5
         beh_w_lbl = 38.0
@@ -1438,7 +1575,6 @@ class ResultPDF(FPDF):
                 self.set_font('Arial', '', self._sz(5.5))
                 self.cell(rk_w - 2.0, 2.8, self._safe_txt(extra_subs[idx]), 0, 0, 'L')
 
-        # 5. FOOTER REMARKS & SIGNATURES SECTION (Full A4 bottom: up to 292.0 mm)
         footer_top = 266.0
         f_row_h = 6.5
         comm = comm or {}
@@ -1496,7 +1632,6 @@ class ResultPDF(FPDF):
                 self._set_thin()
                 self.line(5.3, ry + f_row_h, 204.7, ry + f_row_h)
 
-        # Very big, bold black, transparent stamp over principal/signature area
         stamp_x = 155.0
         stamp_y = 266.5
         stamp_w = 48.5
@@ -1647,188 +1782,186 @@ if page == "🎓 Result Portal":
         file_path = f"Report {selected_class}.xlsx"
         if os.path.exists(file_path):
             try:
-                xl = pd.ExcelFile(file_path)
-                if 'Data' in xl.sheet_names:
-                    df_data_raw = xl.parse('Data', header=None)
-                    student_name_map = build_student_name_map(df_data_raw)
-                    df_data = df_data_raw.copy()
-                    df_data.columns = [str(c).strip() for c in df_data.iloc[0]]
-                    df_data = df_data[1:]
-                    
-                    adm_clean, pwd_clean = normalize_adm_id(adm_no), str(pwd).strip()
-                    cols = df_data.columns.tolist()
-                    adm_col = next((c for c in cols if "admission" in c.lower()), "Admission_No")
-                    pwd_col = next((c for c in cols if "pass" in c.lower() or "key" in c.lower()), "Password")
-                    name_col = next((c for c in cols if "name" in c.lower() and "parent" not in c.lower()), "Name")
-
-                    user = df_data[(df_data[adm_col].apply(normalize_adm_id) == adm_clean) & 
-                                   (df_data[pwd_col].astype(str).str.strip() == pwd_clean)]
-
-                    if not user.empty:
-                        student = user.iloc[0]
-                        student_name = resolve_student_name(adm_clean, student.to_dict(), student.get(name_col, 'Student'), student_name_map)
-                        term = str(student.get('Term', student.get('TERM', 'N/A'))).strip()
+                with liquid_spinner("Authenticating & loading report...", selected_class):
+                    data_sheets = load_workbook_sheets_fast(file_path)
+                    if 'Data' in data_sheets:
+                        df_data_raw = data_sheets['Data']
+                        student_name_map = build_student_name_map(df_data_raw)
+                        df_data = df_data_raw.copy()
+                        df_data.columns = [str(c).strip() for c in df_data.iloc[0]]
+                        df_data = df_data[1:]
                         
-                        sheets_to_load = [s for s in xl.sheet_names if any(k in s.lower() for k in ['bsheet', 'scoresheet', 'behaviour', 'skill', 'comment', 'data'])]
-                        data_sheets = {s: xl.parse(s, header=None) for s in sheets_to_load}
+                        adm_clean, pwd_clean = normalize_adm_id(adm_no), str(pwd).strip()
+                        cols = df_data.columns.tolist()
+                        adm_col = next((c for c in cols if "admission" in c.lower()), "Admission_No")
+                        pwd_col = next((c for c in cols if "pass" in c.lower() or "key" in c.lower()), "Password")
+                        name_col = next((c for c in cols if "name" in c.lower() and "parent" not in c.lower()), "Name")
 
-                        def find_s(key):
-                            for s in data_sheets.keys():
-                                if key.lower() in s.lower(): return s
-                            return None
+                        user = df_data[(df_data[adm_col].apply(normalize_adm_id) == adm_clean) & 
+                                       (df_data[pwd_col].astype(str).str.strip() == pwd_clean)]
 
-                        def clean_score(val):
-                            try:
-                                if pd.isna(val) or str(val).strip() in ["-", "None", ""]: return 0.0
-                                return float(val)
-                            except: return 0.0
+                        if not user.empty:
+                            student = user.iloc[0]
+                            student_name = resolve_student_name(adm_clean, student.to_dict(), student.get(name_col, 'Student'), student_name_map)
+                            term = str(student.get('Term', student.get('TERM', 'N/A'))).strip()
 
-                        sc_n = find_s('Scoresheet')
-                        
-                        if portal_type == "📝 Test Results (C.A)":
-                            st.title(f"📝 Test Records: {student_name}")
-                            test_results = {}
-                            if sc_n:
-                                df_sc = data_sheets[sc_n]
-                                header_mask = df_sc.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
-                                header_idx = df_sc[header_mask].index[0] if any(header_mask) else 1
-                                r1, header_row = df_sc.iloc[header_idx-1], df_sc.iloc[header_idx]
-                                s_row = df_sc[df_sc.iloc[:,0].apply(normalize_adm_id) == adm_clean]
+                            def find_s(key):
+                                for s in data_sheets.keys():
+                                    if key.lower() in s.lower(): return s
+                                return None
+
+                            def clean_score(val):
+                                try:
+                                    if pd.isna(val) or str(val).strip() in ["-", "None", ""]: return 0.0
+                                    return float(val)
+                                except: return 0.0
+
+                            sc_n = find_s('Scoresheet')
+                            
+                            if portal_type == "📝 Test Results (C.A)":
+                                st.title(f"📝 Test Records: {student_name}")
+                                test_results = {}
+                                if sc_n:
+                                    df_sc = data_sheets[sc_n]
+                                    header_mask = df_sc.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
+                                    header_idx = df_sc[header_mask].index[0] if any(header_mask) else 1
+                                    r1, header_row = df_sc.iloc[header_idx-1], df_sc.iloc[header_idx]
+                                    s_row = df_sc[df_sc.iloc[:,0].apply(normalize_adm_id) == adm_clean]
+                                    
+                                    if not s_row.empty:
+                                        s_vals = s_row.iloc[0]
+                                        for i, col_val in enumerate(header_row):
+                                            if str(col_val).strip().lower() == 'total':
+                                                sub = "Unknown"
+                                                for j in range(i, -1, -1):
+                                                    val = str(r1.iloc[j]).strip()
+                                                    if val.lower() != 'nan' and val != '': sub = val; break
+                                                try:
+                                                    test_results[sub] = {
+                                                        "CA1": clean_score(s_vals.iloc[i-6]),
+                                                        "CA2": clean_score(s_vals.iloc[i-5]),
+                                                        "CA3": clean_score(s_vals.iloc[i-4]),
+                                                        "CA4": clean_score(s_vals.iloc[i-3]),
+                                                        "Total_CA": clean_score(s_vals.iloc[i-2])
+                                                    }
+                                                except: continue
                                 
-                                if not s_row.empty:
-                                    s_vals = s_row.iloc[0]
-                                    for i, col_val in enumerate(header_row):
-                                        if str(col_val).strip().lower() == 'total':
-                                            sub = "Unknown"
-                                            for j in range(i, -1, -1):
-                                                val = str(r1.iloc[j]).strip()
-                                                if val.lower() != 'nan' and val != '': sub = val; break
-                                            try:
-                                                test_results[sub] = {
-                                                    "CA1": clean_score(s_vals.iloc[i-6]),
-                                                    "CA2": clean_score(s_vals.iloc[i-5]),
-                                                    "CA3": clean_score(s_vals.iloc[i-4]),
-                                                    "CA4": clean_score(s_vals.iloc[i-3]),
-                                                    "Total_CA": clean_score(s_vals.iloc[i-2])
+                                is_ss_class = "SS" in str(selected_class).upper() and "JSS" not in str(selected_class).upper()
+                                if is_ss_class:
+                                    test_results = {k: v for k, v in test_results.items() if v['Total_CA'] > 0 or len(test_results) <= 11}
+
+                                st.table(pd.DataFrame(test_results).T)
+                                pdf = ResultPDF()
+                                pdf.is_test = True 
+                                pdf.add_page()
+                                pdf.student_info_box(student_name, adm_clean, selected_class, term, {'avg': 0})
+                                pdf.draw_test_table(test_results)
+                                pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
+                                show_download_popup(pdf_bytes, f"Test_{student_name.replace(' ', '_')}.pdf")
+
+                            else:
+                                bs_n, beh_n, sk_n, com_n = find_s('Bsheet'), find_s('Behaviour'), find_s('Skill'), find_s('Comment')
+                                pos_val = "N/A"
+                                subject_pos_map = {}
+                                df_sc_ref = data_sheets[sc_n] if sc_n else None
+                                header_idx_ref = 1
+                                if df_sc_ref is not None and not df_sc_ref.empty:
+                                    h_mask = df_sc_ref.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
+                                    header_idx_ref = df_sc_ref[h_mask].index[0] if any(h_mask) else 1
+
+                                if bs_n:
+                                    df_bs = data_sheets[bs_n].copy()
+                                    subject_pos_map = extract_subject_positions_from_bsheet(df_bs, adm_clean, df_sc_ref, header_idx_ref)
+                                    df_bs.columns = [str(c).strip() for c in df_bs.iloc[0]]
+                                    match = df_bs[df_bs.iloc[:, 0].apply(normalize_adm_id) == adm_clean]
+                                    if not match.empty: 
+                                        pos_val = str(match.iloc[0].get('Position', 'N/A')).strip()
+                                elif df_sc_ref is not None and not df_sc_ref.empty:
+                                    subject_pos_map = extract_subject_positions_from_bsheet(None, adm_clean, df_sc_ref, header_idx_ref)
+
+                                processed_results, total_sum = {}, 0
+                                total_class_subjects = 0
+                                
+                                if sc_n:
+                                    df_sc = data_sheets[sc_n]
+                                    header_mask = df_sc.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
+                                    header_idx = df_sc[header_mask].index[0] if any(header_mask) else 1
+                                    r1, header_row = df_sc.iloc[header_idx-1], df_sc.iloc[header_idx]
+                                    s_row = df_sc[df_sc.iloc[:,0].apply(normalize_adm_id) == adm_clean]
+                                    total_class_subjects = sum(1 for col_val in header_row if str(col_val).strip().lower() == 'total')
+
+                                    if not s_row.empty:
+                                        s_vals = s_row.iloc[0]
+                                        for i, col_val in enumerate(header_row):
+                                            if str(col_val).strip().lower() == 'total':
+                                                sub = "Unknown"
+                                                for j in range(i, -1, -1):
+                                                    val = str(r1.iloc[j]).strip()
+                                                    if val.lower() != 'nan' and val != '': sub = val; break
+                                                t1_v = clean_score(s_vals.iloc[i-6]) if i >= 6 else 0.0
+                                                t2_v = clean_score(s_vals.iloc[i-5]) if i >= 5 else 0.0
+                                                t3_v = clean_score(s_vals.iloc[i-4]) if i >= 4 else 0.0
+                                                t4_v = clean_score(s_vals.iloc[i-3]) if i >= 3 else 0.0
+                                                ca, ex, tot = clean_score(s_vals.iloc[i-2]), clean_score(s_vals.iloc[i-1]), clean_score(s_vals.iloc[i])
+                                                sub_pos = subject_pos_map.get(" ".join(str(sub).split()).strip().lower(), "")
+                                                processed_results[sub] = {
+                                                    "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
+                                                    "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
                                                 }
-                                            except: continue
-                            
-                            is_ss_class = "SS" in str(selected_class).upper() and "JSS" not in str(selected_class).upper()
-                            if is_ss_class:
-                                test_results = {k: v for k, v in test_results.items() if v['Total_CA'] > 0 or len(test_results) <= 11}
+                                                total_sum += tot
 
-                            st.table(pd.DataFrame(test_results).T)
-                            pdf = ResultPDF()
-                            pdf.is_test = True 
-                            pdf.add_page()
-                            pdf.student_info_box(student_name, adm_clean, selected_class, term, {'avg': 0})
-                            pdf.draw_test_table(test_results)
-                            pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
-                            show_download_popup(pdf_bytes, f"Test_{student_name.replace(' ', '_')}.pdf")
+                                active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
+                                active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
+                                subs_passed_count = sum(1 for v in active_subs if v['Total'] >= 40)
+                                extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
+                                max_possible = calculate_max_possible_score(selected_class, active_subs_count)
+
+                                def get_row(sn):
+                                    if not sn: return {}
+                                    df_r = data_sheets[sn].copy()
+                                    df_r.columns = [str(c).strip() for c in df_r.iloc[0]]
+                                    m = df_r[df_r.iloc[:,0].apply(normalize_adm_id) == adm_clean]
+                                    return m.iloc[0].to_dict() if not m.empty else {}
+
+                                beh, sk, comm = get_row(beh_n), get_row(sk_n), get_row(com_n)
+                                
+                                s_age = student.get('Age', student.get('AGE', 'N/A'))
+                                s_state = student.get('State_of_Origin', student.get('State of Origin', student.get('State', student.get('Origin', 'N/A'))))
+                                s_lga = student.get('LGA', student.get('L.G.A', 'N/A'))
+                                next_term_date = student.get('Next_Term_Begins', student.get('Next Term Begins', student.get('Next Term', '7TH SEPTEMBER, 2026')))
+
+                                summary = {
+                                    'obtained': total_sum, 
+                                    'avg': round(total_sum/max(1, active_subs_count), 2), 
+                                    'pos': pos_val, 
+                                    'max_possible': max_possible,
+                                    'age': s_age,
+                                    'state': s_state,
+                                    'lga': s_lga,
+                                    'subs_offered': active_subs_count,
+                                    'subs_reg': active_subs_count,
+                                    'subs_passed': subs_passed_count,
+                                    'extra_tutoring': extra_tutoring_subs,
+                                    'next_term_begins': next_term_date,
+                                    'subject_positions': subject_pos_map
+                                }
+                                
+                                st.title(f"👋 Welcome, {student_name}")
+                                st.table(pd.DataFrame(processed_results).T)
+
+                                pdf = ResultPDF()
+                                pdf.add_page()
+                                pdf.student_info_box(student_name, adm_clean, selected_class, term, summary)
+                                pdf.draw_scores_table(processed_results, selected_class, summary)
+                                pdf.draw_footer_sections(beh, sk, comm, summary, selected_class, term)
+                                
+                                pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
+                                show_download_popup(pdf_bytes, f"{student_name.replace(' ', '_')}_Result.pdf")
                         else:
-                            bs_n, beh_n, sk_n, com_n = find_s('Bsheet'), find_s('Behaviour'), find_s('Skill'), find_s('Comment')
-                            pos_val = "N/A"
-                            subject_pos_map = {}
-                            df_sc_ref = data_sheets[sc_n] if sc_n else None
-                            header_idx_ref = 1
-                            if df_sc_ref is not None and not df_sc_ref.empty:
-                                h_mask = df_sc_ref.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
-                                header_idx_ref = df_sc_ref[h_mask].index[0] if any(h_mask) else 1
-
-                            if bs_n:
-                                df_bs = data_sheets[bs_n].copy()
-                                subject_pos_map = extract_subject_positions_from_bsheet(df_bs, adm_clean, df_sc_ref, header_idx_ref)
-                                df_bs.columns = [str(c).strip() for c in df_bs.iloc[0]]
-                                match = df_bs[df_bs.iloc[:, 0].apply(normalize_adm_id) == adm_clean]
-                                if not match.empty: 
-                                    pos_val = str(match.iloc[0].get('Position', 'N/A')).strip()
-                            elif df_sc_ref is not None and not df_sc_ref.empty:
-                                subject_pos_map = extract_subject_positions_from_bsheet(None, adm_clean, df_sc_ref, header_idx_ref)
-
-                            processed_results, total_sum = {}, 0
-                            total_class_subjects = 0
-                            
-                            if sc_n:
-                                df_sc = data_sheets[sc_n]
-                                header_mask = df_sc.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
-                                header_idx = df_sc[header_mask].index[0] if any(header_mask) else 1
-                                r1, header_row = df_sc.iloc[header_idx-1], df_sc.iloc[header_idx]
-                                s_row = df_sc[df_sc.iloc[:,0].apply(normalize_adm_id) == adm_clean]
-                                total_class_subjects = sum(1 for col_val in header_row if str(col_val).strip().lower() == 'total')
-
-                                if not s_row.empty:
-                                    s_vals = s_row.iloc[0]
-                                    for i, col_val in enumerate(header_row):
-                                        if str(col_val).strip().lower() == 'total':
-                                            sub = "Unknown"
-                                            for j in range(i, -1, -1):
-                                                val = str(r1.iloc[j]).strip()
-                                                if val.lower() != 'nan' and val != '': sub = val; break
-                                            t1_v = clean_score(s_vals.iloc[i-6]) if i >= 6 else 0.0
-                                            t2_v = clean_score(s_vals.iloc[i-5]) if i >= 5 else 0.0
-                                            t3_v = clean_score(s_vals.iloc[i-4]) if i >= 4 else 0.0
-                                            t4_v = clean_score(s_vals.iloc[i-3]) if i >= 3 else 0.0
-                                            ca, ex, tot = clean_score(s_vals.iloc[i-2]), clean_score(s_vals.iloc[i-1]), clean_score(s_vals.iloc[i])
-                                            sub_pos = subject_pos_map.get(" ".join(str(sub).split()).strip().lower(), "")
-                                            processed_results[sub] = {
-                                                "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
-                                                "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
-                                            }
-                                            total_sum += tot
-
-                            active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
-                            active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
-                            subs_passed_count = sum(1 for v in active_subs if v['Total'] >= 40)
-                            extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
-
-                            max_possible = calculate_max_possible_score(selected_class, active_subs_count)
-
-                            def get_row(sn):
-                                if not sn: return {}
-                                df = data_sheets[sn]
-                                df.columns = [str(c).strip() for c in df.iloc[0]]
-                                m = df[df.iloc[:,0].apply(normalize_adm_id) == adm_clean]
-                                return m.iloc[0].to_dict() if not m.empty else {}
-
-                            beh, sk, comm = get_row(beh_n), get_row(sk_n), get_row(com_n)
-                            
-                            s_age = student.get('Age', student.get('AGE', 'N/A'))
-                            s_state = student.get('State_of_Origin', student.get('State of Origin', student.get('State', student.get('Origin', 'N/A'))))
-                            s_lga = student.get('LGA', student.get('L.G.A', 'N/A'))
-                            next_term_date = student.get('Next_Term_Begins', student.get('Next Term Begins', student.get('Next Term', '7TH SEPTEMBER, 2026')))
-
-                            summary = {
-                                'obtained': total_sum, 
-                                'avg': round(total_sum/max(1, active_subs_count), 2), 
-                                'pos': pos_val, 
-                                'max_possible': max_possible,
-                                'age': s_age,
-                                'state': s_state,
-                                'lga': s_lga,
-                                'subs_offered': active_subs_count,
-                                'subs_reg': active_subs_count,
-                                'subs_passed': subs_passed_count,
-                                'extra_tutoring': extra_tutoring_subs,
-                                'next_term_begins': next_term_date,
-                                'subject_positions': subject_pos_map
-                            }
-                            
-                            st.title(f"👋 Welcome, {student_name}")
-                            st.table(pd.DataFrame(processed_results).T)
-
-                            pdf = ResultPDF()
-                            pdf.add_page()
-                            pdf.student_info_box(student_name, adm_clean, selected_class, term, summary)
-                            pdf.draw_scores_table(processed_results, selected_class, summary)
-                            pdf.draw_footer_sections(beh, sk, comm, summary, selected_class, term)
-                            
-                            pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
-                            show_download_popup(pdf_bytes, f"{student_name.replace(' ', '_')}_Result.pdf")
+                            st.sidebar.error("❌ Invalid Login Credentials")
                     else:
-                        st.sidebar.error("❌ Invalid Login Credentials")
-                else:
-                    st.error("❌ 'Data' sheet not found in the file.")
+                        st.error("❌ 'Data' sheet not found in the file.")
             except Exception as e:
                 st.error(f"System Error: {e}")
         else:
@@ -1856,7 +1989,8 @@ elif page == "🛠️ Staff Management":
         st.markdown("### 🗄️ Secret Live Databases Export Panel")
         st.info("Download all live class report databases (`Report *.xlsx`) currently in the system.")
 
-        zip_data, available_reports = build_all_reports_zip()
+        with liquid_spinner("Packaging live databases...", "Building ZIP archive"):
+            zip_data, available_reports = build_all_reports_zip()
         if available_reports:
             st.download_button(
                 label=f"📦 DOWNLOAD ALL LIVE DATABASES ({len(available_reports)} Files - ZIP)",
@@ -1925,7 +2059,7 @@ elif page == "🛠️ Staff Management":
                 with open(save_filename, "wb") as f:
                     f.write(file_bytes)
                 
-                with st.spinner(f"🚀 Syncing {save_filename} with GitHub..."):
+                with liquid_spinner(f"Syncing {save_filename} with GitHub...", "Uploading workbook"):
                     status = upload_notice_to_github(file_bytes, save_filename)
                 
                 if status in [200, 201]:
@@ -1983,8 +2117,9 @@ elif page == "🛠️ Staff Management":
             analysis_target = st.selectbox("Select Database for Analysis", glob.glob("Report *.xlsx"), key="analysis_selector")
             
             if analysis_target and os.path.exists(analysis_target):
-                xl = pd.ExcelFile(analysis_target)
-                sc_sheet = next((s for s in xl.sheet_names if 'scoresheet' in s.lower()), None)
+                with liquid_spinner("Loading analytics workbook...", analysis_target):
+                    xl = pd.ExcelFile(analysis_target)
+                    sc_sheet = next((s for s in xl.sheet_names if 'scoresheet' in s.lower()), None)
                 
                 if sc_sheet:
                     df_analysis = xl.parse(sc_sheet, header=None)
@@ -2071,9 +2206,8 @@ elif page == "🛠️ Staff Management":
                     target_file = f"Report {bulk_class}.xlsx"
                     
                     if os.path.exists(target_file):
-                        xl = pd.ExcelFile(target_file)
-                        sheets_to_load = [s for s in xl.sheet_names if any(k in s.lower() for k in ['bsheet', 'scoresheet', 'behaviour', 'skill', 'comment', 'data'])]
-                        data_sheets = {s: xl.parse(s, header=None) for s in sheets_to_load}
+                        with liquid_spinner(f"Loading {bulk_class} sheets...", "Pre-indexing student records"):
+                            data_sheets = load_workbook_sheets_fast(target_file)
                         
                         def find_s(key):
                             return next((s for s in data_sheets.keys() if key.lower() in s.lower()), None)
@@ -2088,14 +2222,25 @@ elif page == "🛠️ Staff Management":
                             df_bs_raw = data_sheets[bs_n] if bs_n else None
                             student_name_map = build_student_name_map(data_sheets[data_n]) if data_n else {}
 
+                            bsheet_lookup = build_meta_lookup(data_sheets[bs_n]) if bs_n else {}
+                            data_lookup = build_meta_lookup(data_sheets[data_n]) if data_n else {}
+                            beh_lookup = build_meta_lookup(data_sheets[find_s('Behaviour')]) if find_s('Behaviour') else {}
+                            sk_lookup = build_meta_lookup(data_sheets[find_s('Skill')]) if find_s('Skill') else {}
+                            com_lookup = build_meta_lookup(data_sheets[find_s('Comment')]) if find_s('Comment') else {}
+
+                            get_bold_black_transparent_stamp()
+
                             header_mask = df_sc_raw.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
                             header_idx = df_sc_raw[header_mask].index[0] if any(header_mask) else 1
 
+                            sc_rows_by_adm = {}
                             adm_list = []
-                            for raw_a in df_sc_raw.iloc[header_idx + 1:, 0].dropna().tolist():
-                                norm_a = normalize_adm_id(raw_a)
-                                if norm_a and norm_a not in adm_list:
-                                    adm_list.append(norm_a)
+                            for _, r_sc in df_sc_raw.iloc[header_idx + 1:].iterrows():
+                                norm_a = normalize_adm_id(r_sc.iloc[0])
+                                if norm_a:
+                                    if norm_a not in sc_rows_by_adm:
+                                        sc_rows_by_adm[norm_a] = r_sc
+                                        adm_list.append(norm_a)
                             if not adm_list and student_name_map:
                                 adm_list = list(student_name_map.keys())
 
@@ -2104,34 +2249,31 @@ elif page == "🛠️ Staff Management":
                             button_placeholder = st.empty() 
                             
                             zip_buffer = BytesIO()
-                            with zipfile.ZipFile(zip_buffer, "w") as zf:
+                            with zipfile.ZipFile(zip_buffer, "w", compression=zipfile.ZIP_STORED) as zf:
                                 subject_row = df_sc_raw.iloc[header_idx - 1]
                                 label_row = df_sc_raw.iloc[header_idx] 
+                                total_cols_meta = [
+                                    (i, next((str(subject_row.iloc[j]).strip() for j in range(i, -1, -1) if str(subject_row.iloc[j]).strip().lower() != 'nan' and str(subject_row.iloc[j]).strip() != ''), "Unknown"))
+                                    for i, label in enumerate(label_row) if str(label).strip().lower() == 'total'
+                                ]
 
                                 for index, adm_clean in enumerate(adm_list):
                                     try:
-                                        s_row_data = df_sc_raw[df_sc_raw.iloc[:, 0].apply(normalize_adm_id) == adm_clean]
-                                        student_vals = s_row_data.iloc[0] if not s_row_data.empty else pd.Series(dtype=object)
-
-                                        def get_meta(key):
-                                            sh = find_s(key)
-                                            if not sh: return {}
-                                            df_m = data_sheets[sh].copy()
-                                            df_m.columns = [str(c).strip() for c in df_m.iloc[0]]
-                                            m = df_m[df_m.iloc[:,0].apply(normalize_adm_id) == adm_clean]
-                                            return m.iloc[0].to_dict() if not m.empty else {}
-
-                                        bsheet_data = get_meta('Bsheet')
-                                        data_tab_info = get_meta('Data')
-                                        sc_fallback_name = student_vals.iloc[1] if len(student_vals) > 1 else ""
+                                        student_vals = sc_rows_by_adm.get(adm_clean)
+                                        has_sc_row = student_vals is not None
+                                        bsheet_data = bsheet_lookup.get(adm_clean, {})
+                                        data_tab_info = data_lookup.get(adm_clean, {})
+                                        sc_fallback_name = student_vals.iloc[1] if (has_sc_row and len(student_vals) > 1) else ""
                                         student_name = resolve_student_name(adm_clean, data_tab_info, sc_fallback_name, student_name_map)
 
-                                        status_window.markdown(f"""
-                                            <div style="padding:15px; border-radius:10px; background-color:#f8f9fa; border-left: 5px solid #1E3A8A;">
-                                                <span style="color:#1E3A8A; font-weight:bold; font-size:12px;">GENERATING PHYSICAL REPORT...</span><br>
-                                                <span style="font-size:18px; color:#333;">📄 <b>{student_name}</b></span>
-                                            </div>
-                                        """, unsafe_allow_html=True)
+                                        if index % 4 == 0 or index == len(adm_list) - 1:
+                                            status_window.markdown(
+                                                render_liquid_loader_html(
+                                                    f"Generating PDFs ({index + 1}/{len(adm_list)})",
+                                                    f"Current: <b>{student_name}</b>"
+                                                ),
+                                                unsafe_allow_html=True,
+                                            )
 
                                         pdf = ResultPDF()
                                         pdf.set_margins(left=5, top=4, right=5)
@@ -2142,31 +2284,24 @@ elif page == "🛠️ Staff Management":
 
                                         processed_results = {}
                                         total_marks = 0
-                                        if not s_row_data.empty:
-                                            for i, label in enumerate(label_row):
-                                                if str(label).strip().lower() == 'total':
-                                                    subject_name = "Unknown"
-                                                    for j in range(i, -1, -1):
-                                                        val = str(subject_row.iloc[j]).strip()
-                                                        if val.lower() != 'nan' and val != '':
-                                                            subject_name = val
-                                                            break
-                                                    try:
-                                                        t1_v = float(student_vals.iloc[i-6]) if i >= 6 and pd.notna(student_vals.iloc[i-6]) else 0
-                                                        t2_v = float(student_vals.iloc[i-5]) if i >= 5 and pd.notna(student_vals.iloc[i-5]) else 0
-                                                        t3_v = float(student_vals.iloc[i-4]) if i >= 4 and pd.notna(student_vals.iloc[i-4]) else 0
-                                                        t4_v = float(student_vals.iloc[i-3]) if i >= 3 and pd.notna(student_vals.iloc[i-3]) else 0
-                                                        ca = float(student_vals.iloc[i-2]) if pd.notna(student_vals.iloc[i-2]) else 0
-                                                        ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
-                                                        tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
-                                                        if subject_name != "Unknown":
-                                                            sub_pos = subject_pos_map.get(" ".join(str(subject_name).split()).strip().lower(), "")
-                                                            processed_results[subject_name] = {
-                                                                "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
-                                                                "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
-                                                            }
-                                                            total_marks += tot
-                                                    except: continue
+                                        if has_sc_row:
+                                            for i, subject_name in total_cols_meta:
+                                                try:
+                                                    t1_v = float(student_vals.iloc[i-6]) if i >= 6 and pd.notna(student_vals.iloc[i-6]) else 0
+                                                    t2_v = float(student_vals.iloc[i-5]) if i >= 5 and pd.notna(student_vals.iloc[i-5]) else 0
+                                                    t3_v = float(student_vals.iloc[i-4]) if i >= 4 and pd.notna(student_vals.iloc[i-4]) else 0
+                                                    t4_v = float(student_vals.iloc[i-3]) if i >= 3 and pd.notna(student_vals.iloc[i-3]) else 0
+                                                    ca = float(student_vals.iloc[i-2]) if pd.notna(student_vals.iloc[i-2]) else 0
+                                                    ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
+                                                    tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
+                                                    if subject_name != "Unknown":
+                                                        sub_pos = subject_pos_map.get(" ".join(str(subject_name).split()).strip().lower(), "")
+                                                        processed_results[subject_name] = {
+                                                            "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
+                                                            "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
+                                                        }
+                                                        total_marks += tot
+                                                except: continue
 
                                         active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
                                         active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
@@ -2174,9 +2309,7 @@ elif page == "🛠️ Staff Management":
                                         extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
                                         max_possible = calculate_max_possible_score(bulk_class, active_subs_count)
-
                                         pos_val = str(bsheet_data.get('Position', 'N/A')).strip()
-                                        
                                         student_class = bsheet_data.get('Class', bulk_class)
                                         current_term = str(data_tab_info.get('Term', data_tab_info.get('TERM', 'N/A'))).strip()
                                         raw_avg = bsheet_data.get('Average', (total_marks/max(1, active_subs_count)))
@@ -2205,7 +2338,12 @@ elif page == "🛠️ Staff Management":
                                         
                                         pdf.student_info_box(student_name, adm_clean, student_class, current_term, summary)
                                         pdf.draw_scores_table(processed_results, student_class, summary)
-                                        pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, current_term)
+                                        pdf.draw_footer_sections(
+                                            beh_lookup.get(adm_clean, {}),
+                                            sk_lookup.get(adm_clean, {}),
+                                            com_lookup.get(adm_clean, {}),
+                                            summary, student_class, current_term
+                                        )
                                         
                                         pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
                                         safe_name = "_".join(student_name.split())
@@ -2241,7 +2379,8 @@ elif page == "🛠️ Staff Management":
                         if not test_email or "@" not in test_email:
                             st.error("❌ Enter valid email!")
                         else:
-                            success = send_email_notification(test_email, "Test Student", bulk_class, "RSC-TEST-001", "1234")
+                            with liquid_spinner("Sending test email...", test_email):
+                                success = send_email_notification(test_email, "Test Student", bulk_class, "RSC-TEST-001", "1234")
                             if success: st.success("✅ Text Email Sent!")
                             else: st.error("❌ Email Failed.")
 
@@ -2252,12 +2391,9 @@ elif page == "🛠️ Staff Management":
                         else:
                             f_path = f"Report {bulk_class}.xlsx"
                             if os.path.exists(f_path):
-                                with st.spinner("Generating sample individual PDF and sending to your mail..."):
+                                with liquid_spinner("Generating sample PDF & emailing...", test_email):
                                     try:
-                                        xl = pd.ExcelFile(f_path)
-                                        sheets_to_load = [s for s in xl.sheet_names if any(k in s.lower() for k in ['bsheet', 'scoresheet', 'behaviour', 'skill', 'comment', 'data'])]
-                                        data_sheets = {s: xl.parse(s, header=None) for s in sheets_to_load}
-                                        
+                                        data_sheets = load_workbook_sheets_fast(f_path)
                                         def find_s(key):
                                             return next((s for s in data_sheets.keys() if key.lower() in s.lower()), None)
 
@@ -2269,6 +2405,12 @@ elif page == "🛠️ Staff Management":
                                             df_sc_raw = data_sheets[sc_n]
                                             df_bs_raw = data_sheets[bs_n] if bs_n else None
                                             student_name_map = build_student_name_map(data_sheets[data_sheet_name])
+                                            bsheet_lookup = build_meta_lookup(data_sheets[bs_n]) if bs_n else {}
+                                            data_lookup = build_meta_lookup(data_sheets[data_sheet_name])
+                                            beh_lookup = build_meta_lookup(data_sheets[find_s('Behaviour')]) if find_s('Behaviour') else {}
+                                            sk_lookup = build_meta_lookup(data_sheets[find_s('Skill')]) if find_s('Skill') else {}
+                                            com_lookup = build_meta_lookup(data_sheets[find_s('Comment')]) if find_s('Comment') else {}
+
                                             header_mask = df_sc_raw.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
                                             header_idx = df_sc_raw[header_mask].index[0] if any(header_mask) else 1
                                             
@@ -2318,17 +2460,8 @@ elif page == "🛠️ Staff Management":
                                             extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
                                             max_possible = calculate_max_possible_score(bulk_class, active_subs_count)
-
-                                            def get_meta(key):
-                                                sh = find_s(key)
-                                                if not sh: return {}
-                                                df_m = data_sheets[sh].copy()
-                                                df_m.columns = [str(c).strip() for c in df_m.iloc[0]]
-                                                m = df_m[df_m.iloc[:,0].apply(normalize_adm_id) == adm_clean]
-                                                return m.iloc[0].to_dict() if not m.empty else {}
-
-                                            bsheet_data = get_meta('Bsheet')
-                                            data_tab_info = get_meta('Data')
+                                            bsheet_data = bsheet_lookup.get(adm_clean, {})
+                                            data_tab_info = data_lookup.get(adm_clean, {})
                                             sc_fb = sample_row_data.iloc[1] if len(sample_row_data) > 1 else ""
                                             student_name = resolve_student_name(adm_clean, data_tab_info, sc_fb, student_name_map)
                                             pos_val = str(bsheet_data.get('Position', '1st')).strip()
@@ -2360,7 +2493,12 @@ elif page == "🛠️ Staff Management":
                                             
                                             pdf.student_info_box(student_name, adm_clean, student_class, sample_term, summary)
                                             pdf.draw_scores_table(processed_results, student_class, summary)
-                                            pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, sample_term)
+                                            pdf.draw_footer_sections(
+                                                beh_lookup.get(adm_clean, {}),
+                                                sk_lookup.get(adm_clean, {}),
+                                                com_lookup.get(adm_clean, {}),
+                                                summary, student_class, sample_term
+                                            )
                                             
                                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
                                             pdf_filename = f"{student_name.replace(' ', '_')}_Result.pdf"
@@ -2381,7 +2519,7 @@ elif page == "🛠️ Staff Management":
                 if st.button("📢 BLAST NOTIFY ALL PARENTS (TEXT ONLY)"):
                     f_path = f"Report {bulk_class}.xlsx"
                     if os.path.exists(f_path):
-                        with st.spinner(f"Reading {bulk_class} Data..."):
+                        with liquid_spinner(f"Reading {bulk_class} parent list...", "Preparing text blast"):
                             try:
                                 xls = pd.ExcelFile(f_path)
                                 target_sheet = next((s for s in xls.sheet_names if 'data' in s.lower()), None)
@@ -2416,12 +2554,9 @@ elif page == "🛠️ Staff Management":
                 if st.button("📧 BLAST EXACT RESULT PDFs TO ALL PARENTS"):
                     f_path = f"Report {bulk_class}.xlsx"
                     if os.path.exists(f_path):
-                        with st.spinner(f"Reading {bulk_class} data and compiling individual PDFs for email blast..."):
+                        with liquid_spinner(f"Reading {bulk_class} data...", "Pre-indexing sheets & stamp"):
                             try:
-                                xl = pd.ExcelFile(f_path)
-                                sheets_to_load = [s for s in xl.sheet_names if any(k in s.lower() for k in ['bsheet', 'scoresheet', 'behaviour', 'skill', 'comment', 'data'])]
-                                data_sheets = {s: xl.parse(s, header=None) for s in sheets_to_load}
-                                
+                                data_sheets = load_workbook_sheets_fast(f_path)
                                 def find_s(key):
                                     return next((s for s in data_sheets.keys() if key.lower() in s.lower()), None)
 
@@ -2439,25 +2574,41 @@ elif page == "🛠️ Staff Management":
 
                                     df_sc_raw = data_sheets[sc_n]
                                     df_bs_raw = data_sheets[bs_n] if bs_n else None
+                                    bsheet_lookup = build_meta_lookup(data_sheets[bs_n]) if bs_n else {}
+                                    data_lookup = build_meta_lookup(data_sheets[data_sheet_name])
+                                    beh_lookup = build_meta_lookup(data_sheets[find_s('Behaviour')]) if find_s('Behaviour') else {}
+                                    sk_lookup = build_meta_lookup(data_sheets[find_s('Skill')]) if find_s('Skill') else {}
+                                    com_lookup = build_meta_lookup(data_sheets[find_s('Comment')]) if find_s('Comment') else {}
+                                    get_bold_black_transparent_stamp()
+
                                     header_mask = df_sc_raw.apply(lambda row: row.astype(str).str.contains('Total', case=False).any(), axis=1)
                                     header_idx = df_sc_raw[header_mask].index[0] if any(header_mask) else 1
                                     
                                     subject_row = df_sc_raw.iloc[header_idx - 1]
                                     label_row = df_sc_raw.iloc[header_idx] 
+                                    total_cols_meta = [
+                                        (i, next((str(subject_row.iloc[j]).strip() for j in range(i, -1, -1) if str(subject_row.iloc[j]).strip().lower() != 'nan' and str(subject_row.iloc[j]).strip() != ''), "Unknown"))
+                                        for i, label in enumerate(label_row) if str(label).strip().lower() == 'total'
+                                    ]
+                                    sc_rows_by_adm = {}
+                                    for _, r_sc in df_sc_raw.iloc[header_idx + 1:].iterrows():
+                                        norm_a = normalize_adm_id(r_sc.iloc[0])
+                                        if norm_a and norm_a not in sc_rows_by_adm:
+                                            sc_rows_by_adm[norm_a] = r_sc
 
                                     status_window = st.empty()
                                     p_bar = st.progress(0)
                                     success_emails = 0
                                     total_students_count = len(df_data_students)
 
+                                    cols_d = df_data_students.columns.tolist()
+                                    adm_col = next((c for c in cols_d if "admission" in c.lower()), "Admission_No")
+                                    pwd_col = next((c for c in cols_d if "pass" in c.lower() or "key" in c.lower()), "Password")
+                                    name_col = next((c for c in cols_d if "name" in c.lower() and "parent" not in c.lower()), "Name")
+                                    email_col = next((c for c in cols_d if "email" in c.lower()), "Email")
+
                                     for index, (_, student_row) in enumerate(df_data_students.iterrows()):
                                         try:
-                                            cols_d = df_data_students.columns.tolist()
-                                            adm_col = next((c for c in cols_d if "admission" in c.lower()), "Admission_No")
-                                            pwd_col = next((c for c in cols_d if "pass" in c.lower() or "key" in c.lower()), "Password")
-                                            name_col = next((c for c in cols_d if "name" in c.lower() and "parent" not in c.lower()), "Name")
-                                            email_col = next((c for c in cols_d if "email" in c.lower()), "Email")
-
                                             adm_clean = normalize_adm_id(student_row.get(adm_col, ''))
                                             p_email = str(student_row.get(email_col, '')).strip()
                                             p_pass = str(student_row.get(pwd_col, '')).split('.')[0].strip()
@@ -2466,9 +2617,9 @@ elif page == "🛠️ Staff Management":
                                             if not adm_clean or "@" not in p_email:
                                                 continue
 
-                                            s_row_data = df_sc_raw[df_sc_raw.iloc[:, 0].apply(normalize_adm_id) == adm_clean]
-                                            student_vals = s_row_data.iloc[0] if not s_row_data.empty else pd.Series(dtype=object)
-                                            sc_fb_name = student_vals.iloc[1] if len(student_vals) > 1 else ""
+                                            student_vals = sc_rows_by_adm.get(adm_clean)
+                                            has_sc_row = student_vals is not None
+                                            sc_fb_name = student_vals.iloc[1] if (has_sc_row and len(student_vals) > 1) else ""
                                             student_name = resolve_student_name(
                                                 adm_clean,
                                                 student_row.to_dict(),
@@ -2476,12 +2627,14 @@ elif page == "🛠️ Staff Management":
                                                 student_name_map
                                             )
 
-                                            status_window.markdown(f"""
-                                                <div style="padding:10px; border-radius:8px; background-color:#eff6ff; border-left: 4px solid #2563eb;">
-                                                    <span style="color:#1e3a8a; font-weight:bold; font-size:11px;">EMAILING RESULT PDF... ({index+1}/{total_students_count})</span><br>
-                                                    <span style="font-size:15px; color:#333;"><b>{student_name}</b> &rarr; {p_email}</span>
-                                                </div>
-                                            """, unsafe_allow_html=True)
+                                            if index % 3 == 0 or index == total_students_count - 1:
+                                                status_window.markdown(
+                                                    render_liquid_loader_html(
+                                                        f"Emailing Result PDFs ({index + 1}/{total_students_count})",
+                                                        f"<b>{student_name}</b> &rarr; {p_email}"
+                                                    ),
+                                                    unsafe_allow_html=True,
+                                                )
 
                                             pdf = ResultPDF()
                                             pdf.set_margins(left=5, top=4, right=5)
@@ -2492,31 +2645,24 @@ elif page == "🛠️ Staff Management":
 
                                             processed_results = {}
                                             total_marks = 0
-                                            if not s_row_data.empty:
-                                                for i, label in enumerate(label_row):
-                                                    if str(label).strip().lower() == 'total':
-                                                        subject_name = "Unknown"
-                                                        for j in range(i, -1, -1):
-                                                            val = str(subject_row.iloc[j]).strip()
-                                                            if val.lower() != 'nan' and val != '':
-                                                                subject_name = val
-                                                                break
-                                                        try:
-                                                            t1_v = float(student_vals.iloc[i-6]) if i >= 6 and pd.notna(student_vals.iloc[i-6]) else 0
-                                                            t2_v = float(student_vals.iloc[i-5]) if i >= 5 and pd.notna(student_vals.iloc[i-5]) else 0
-                                                            t3_v = float(student_vals.iloc[i-4]) if i >= 4 and pd.notna(student_vals.iloc[i-4]) else 0
-                                                            t4_v = float(student_vals.iloc[i-3]) if i >= 3 and pd.notna(student_vals.iloc[i-3]) else 0
-                                                            ca = float(student_vals.iloc[i-2]) if pd.notna(student_vals.iloc[i-2]) else 0
-                                                            ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
-                                                            tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
-                                                            if subject_name != "Unknown":
-                                                                sub_pos = subject_pos_map.get(" ".join(str(subject_name).split()).strip().lower(), "")
-                                                                processed_results[subject_name] = {
-                                                                    "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
-                                                                    "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
-                                                                }
-                                                                total_marks += tot
-                                                        except: continue
+                                            if has_sc_row:
+                                                for i, subject_name in total_cols_meta:
+                                                    try:
+                                                        t1_v = float(student_vals.iloc[i-6]) if i >= 6 and pd.notna(student_vals.iloc[i-6]) else 0
+                                                        t2_v = float(student_vals.iloc[i-5]) if i >= 5 and pd.notna(student_vals.iloc[i-5]) else 0
+                                                        t3_v = float(student_vals.iloc[i-4]) if i >= 4 and pd.notna(student_vals.iloc[i-4]) else 0
+                                                        t4_v = float(student_vals.iloc[i-3]) if i >= 3 and pd.notna(student_vals.iloc[i-3]) else 0
+                                                        ca = float(student_vals.iloc[i-2]) if pd.notna(student_vals.iloc[i-2]) else 0
+                                                        ex = float(student_vals.iloc[i-1]) if pd.notna(student_vals.iloc[i-1]) else 0
+                                                        tot = float(student_vals.iloc[i]) if pd.notna(student_vals.iloc[i]) else 0
+                                                        if subject_name != "Unknown":
+                                                            sub_pos = subject_pos_map.get(" ".join(str(subject_name).split()).strip().lower(), "")
+                                                            processed_results[subject_name] = {
+                                                                "T1": t1_v, "T2": t2_v, "T3": t3_v, "T4": t4_v,
+                                                                "CA": ca, "Exam": ex, "Total": tot, "Pos": sub_pos
+                                                            }
+                                                            total_marks += tot
+                                                    except: continue
 
                                             active_subs = [v for k, v in processed_results.items() if v['Total'] > 0]
                                             active_subs_count = len(active_subs) if len(active_subs) > 0 else len(processed_results)
@@ -2524,17 +2670,8 @@ elif page == "🛠️ Staff Management":
                                             extra_tutoring_subs = [k for k, v in processed_results.items() if v['Total'] > 0 and v['Total'] < 50]
 
                                             max_possible = calculate_max_possible_score(bulk_class, active_subs_count)
-
-                                            def get_meta(key):
-                                                sh = find_s(key)
-                                                if not sh: return {}
-                                                df_m = data_sheets[sh].copy()
-                                                df_m.columns = [str(c).strip() for c in df_m.iloc[0]]
-                                                m = df_m[df_m.iloc[:,0].apply(normalize_adm_id) == adm_clean]
-                                                return m.iloc[0].to_dict() if not m.empty else {}
-
-                                            bsheet_data = get_meta('Bsheet')
-                                            data_tab_info = get_meta('Data')
+                                            bsheet_data = bsheet_lookup.get(adm_clean, {})
+                                            data_tab_info = data_lookup.get(adm_clean, {})
                                             pos_val = str(bsheet_data.get('Position', 'N/A')).strip()
                                             
                                             student_class = bsheet_data.get('Class', bulk_class)
@@ -2564,7 +2701,12 @@ elif page == "🛠️ Staff Management":
                                             
                                             pdf.student_info_box(student_name, adm_clean, student_class, student_term, summary)
                                             pdf.draw_scores_table(processed_results, student_class, summary)
-                                            pdf.draw_footer_sections(get_meta('Behaviour'), get_meta('Skill'), get_meta('Comment'), summary, student_class, student_term)
+                                            pdf.draw_footer_sections(
+                                                beh_lookup.get(adm_clean, {}),
+                                                sk_lookup.get(adm_clean, {}),
+                                                com_lookup.get(adm_clean, {}),
+                                                summary, student_class, student_term
+                                            )
                                             
                                             pdf_bytes = pdf.output(dest='S').encode('latin-1', errors='replace')
                                             pdf_filename = f"{student_name.replace(' ', '_')}_Result.pdf"
@@ -2658,7 +2800,8 @@ elif page == "🛠️ Staff Management":
                     try:
                         with open(final_path, "wb") as f: f.write(file_bytes)
                         if 'upload_notice_to_github' in globals():
-                            upload_notice_to_github(file_bytes, clean_filename)
+                            with liquid_spinner("Pinning notice to GitHub...", clean_filename):
+                                upload_notice_to_github(file_bytes, clean_filename)
                         st.success(f"✅ '{notice_name}' pinned!")
                         st.rerun()
                     except Exception as e: st.error(f"Upload failed: {e}")
@@ -2698,7 +2841,9 @@ elif page == "🛠️ Staff Management":
                                 notice_bytes = nf.read()
                             clean_notice_title = selected_notice_file.replace("notice_", "").replace(".pdf", "").replace("_", " ").upper()
                             
-                            if send_newsletter_email(test_newsletter_email, clean_notice_title, notice_bytes, selected_notice_file):
+                            with liquid_spinner("Sending test newsletter...", test_newsletter_email):
+                                ok = send_newsletter_email(test_newsletter_email, clean_notice_title, notice_bytes, selected_notice_file)
+                            if ok:
                                 st.success(f"✅ Test newsletter sent successfully to {test_newsletter_email}!")
                                 st.balloons()
                             else:
@@ -2712,7 +2857,7 @@ elif page == "🛠️ Staff Management":
                 if st.button("🚀 BLAST NEWSLETTER PDF TO ALL PARENTS"):
                     target_file = f"Report {newsletter_target_class}.xlsx"
                     if os.path.exists(target_file):
-                        with st.spinner(f"Broadcasting newsletter to parents in {newsletter_target_class}..."):
+                        with liquid_spinner(f"Broadcasting newsletter to {newsletter_target_class}...", selected_notice_file):
                             try:
                                 xls = pd.ExcelFile(target_file)
                                 target_sheet = next((s for s in xls.sheet_names if 'data' in s.lower()), None)
